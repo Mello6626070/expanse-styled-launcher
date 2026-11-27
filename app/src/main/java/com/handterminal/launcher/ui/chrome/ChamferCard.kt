@@ -11,10 +11,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Outline
@@ -73,11 +71,9 @@ fun ChamferCard(
     val palette = TerminalTheme.palette
     val typography = TerminalTheme.typography
     val borderColor = if (focused) palette.accent else palette.hairlineBorder
-    val shape = remember(chamfer) { ChamferShape(chamfer) }
 
     Column(
         modifier = modifier
-            .clip(shape)
             .drawWithCache {
                 val chamferPx = chamfer.toPx()
                 val strokePx = 1.dp.toPx()
