@@ -452,10 +452,10 @@ class QuickToggleController(
         }
 
         val a2dpConnected = runCatching {
-            adapter.getProfileConnectionState(BluetoothProfile.A2DP) == BluetoothProfile.STATE_CONNECTED
+            adapter.getProfileConnectionState(BluetoothProfile.A2DP) == BluetoothAdapter.STATE_CONNECTED
         }.getOrDefault(false)
         val headsetConnected = runCatching {
-            adapter.getProfileConnectionState(BluetoothProfile.HEADSET) == BluetoothProfile.STATE_CONNECTED
+            adapter.getProfileConnectionState(BluetoothProfile.HEADSET) == BluetoothAdapter.STATE_CONNECTED
         }.getOrDefault(false)
 
         if (a2dpConnected || headsetConnected) {

@@ -42,6 +42,7 @@ import com.handterminal.launcher.ui.chrome.ChamferShape
 import com.handterminal.launcher.ui.chrome.GrantAccessRow
 import com.handterminal.launcher.ui.chrome.TerminalChip
 import com.handterminal.launcher.ui.theme.TerminalTheme
+import java.util.Locale
 import kotlin.math.roundToInt
 
 /**
@@ -273,7 +274,7 @@ private fun WeatherSnapshotContent(
                 )
                 MetricTile(
                     label = "UV INDEX",
-                    value = String.format("%.1f", snapshot.uvIndex),
+                    value = String.format(Locale.US, "%.1f", snapshot.uvIndex),
                     modifier = Modifier.weight(1f),
                 )
             }

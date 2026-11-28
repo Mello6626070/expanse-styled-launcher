@@ -1,6 +1,7 @@
 package com.handterminal.launcher.data.telemetry
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.app.ActivityManager
 import android.app.AlarmManager
 import android.content.BroadcastReceiver
@@ -204,6 +205,7 @@ class DeviceStatusMonitor(
         _deviceStatus.update { it.copy(networkSummary = summary, signalBars = bars) }
     }
 
+    @SuppressLint("MissingPermission")
     private fun resolveCellularLabel(): String {
         val hasPhoneState = ContextCompat.checkSelfPermission(
             context,
