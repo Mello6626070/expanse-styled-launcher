@@ -7,20 +7,36 @@ import android.content.pm.PackageManager
 import android.location.Geocoder
 import android.location.Location
 import android.location.LocationManager
+import android.os.Build
+import android.os.CancellationSignal
 import androidx.core.content.ContextCompat
+import androidx.core.location.LocationManagerCompat
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.Locale
+import kotlin.coroutines.resume
 
 data class LocationFix(
     val latitude: Double,
     val longitude: Double,
     val areaLabel: String,
-)
+    val accuracyMeters: Float = 0f,
+    val timeMillis: Long = 0L,
+) {
+    /** Converts this domain fix into an Android [Location] for MapLibre's LocationComponent. */
+    fun toAndroidLocation(): Location = Location("hand_terminal").apply {
+        latitude = this@LocationFix.latitude
+        longitude = this@LocationFix.longitude
+        if (accuracyMeters > 0f) accuracy = accuracyMeters
+        time = if (timeMillis > 0L) timeMillis else System.currentTimeMillis()
+    }
+}
 
 /**
- * Resolves last known GPS/network coordinates and optional street/area label without blocking
- * launcher startup when location permission is absent.
+ * Resolves last known and active GPS/network coordinates and optional street/area label without
+ * blocking launcher startup when location permission is absent.
  */
 class LocationProvider(
     private val context: Context,
@@ -47,19 +63,80 @@ class LocationProvider(
         if (!hasLocationPermission()) return null
         val lm = locationManager ?: return null
 
-        val bestLocation = listOf(
-            LocationManager.GPS_PROVIDER,
-            LocationManager.NETWORK_PROVIDER,
-            LocationManager.PASSIVE_PROVIDER,
-        ).mapNotNull { provider ->
-            runCatching { lm.getLastKnownLocation(provider) }.getOrNull()
-        }.maxByOrNull { it.time } ?: return null
+        val bestLocation = candidateProviders(lm)
+            .mapNotNull { provider ->
+                runCatching { lm.getLastKnownLocation(provider) }.getOrNull()
+            }
+            .maxByOrNull { it.time } ?: return null
 
-        val label = resolveAreaLabel(bestLocation)
+        return toLocationFix(bestLocation)
+    }
+
+    /**
+     * Requests a fresh coordinate fix from active providers within [timeoutMs], falling back
+     * to [getLastKnownFix] if active location is unavailable.
+     */
+    @SuppressLint("MissingPermission")
+    suspend fun getFreshFix(timeoutMs: Long = 6_000L): LocationFix? {
+        if (!hasLocationPermission()) return null
+        val lm = locationManager ?: return null
+        val cached = getLastKnownFix()
+
+        for (provider in candidateProviders(lm)) {
+            val enabled = runCatching { lm.isProviderEnabled(provider) }.getOrDefault(false)
+            if (!enabled) continue
+            val live = withTimeoutOrNull(timeoutMs) {
+                requestSingleLocation(lm, provider)
+            }
+            if (live != null) {
+                return toLocationFix(live)
+            }
+        }
+        return cached
+    }
+
+    @SuppressLint("MissingPermission")
+    private suspend fun requestSingleLocation(
+        lm: LocationManager,
+        provider: String,
+    ): Location? = suspendCancellableCoroutine { cont ->
+        val cancellation = CancellationSignal()
+        cont.invokeOnCancellation { cancellation.cancel() }
+        runCatching {
+            LocationManagerCompat.getCurrentLocation(
+                lm,
+                provider,
+                cancellation,
+                ContextCompat.getMainExecutor(context),
+            ) { location ->
+                if (cont.isActive) {
+                    cont.resume(location)
+                }
+            }
+        }.onFailure {
+            if (cont.isActive) cont.resume(null)
+        }
+    }
+
+    private fun candidateProviders(lm: LocationManager): List<String> = buildList {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            add(LocationManager.FUSED_PROVIDER)
+        }
+        add(LocationManager.NETWORK_PROVIDER)
+        add(LocationManager.GPS_PROVIDER)
+        add(LocationManager.PASSIVE_PROVIDER)
+    }.distinct().filter { provider ->
+        runCatching { lm.allProviders.contains(provider) }.getOrDefault(true)
+    }
+
+    private suspend fun toLocationFix(location: Location): LocationFix {
+        val label = resolveAreaLabel(location)
         return LocationFix(
-            latitude = bestLocation.latitude,
-            longitude = bestLocation.longitude,
+            latitude = location.latitude,
+            longitude = location.longitude,
             areaLabel = label,
+            accuracyMeters = location.accuracy,
+            timeMillis = location.time,
         )
     }
 

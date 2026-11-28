@@ -224,6 +224,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             )
         }
         effects.forEach(::handleEffect)
+        if (nextState.activeScreen == ScreenView.MAP && _locationFix.value == null) {
+            onRecenterMap()
+        }
     }
 
     /** Handles Android Back gesture: closes Settings first, otherwise routes to [ThumbstickEvent.Back]. */
@@ -386,7 +389,10 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun onRecenterMap() {
         _recenterNonce.update { it + 1 }
         viewModelScope.launch {
-            _locationFix.value = locationProvider.getLastKnownFix()
+            locationGranted.value = locationProvider.hasLocationPermission()
+            if (!locationGranted.value) return@launch
+            locationProvider.getLastKnownFix()?.let { _locationFix.value = it }
+            locationProvider.getFreshFix()?.let { _locationFix.value = it }
         }
     }
 
@@ -518,9 +524,14 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     ) {
         val hasLocation = locationProvider.hasLocationPermission()
         locationGranted.value = hasLocation
-        val fix = if (hasLocation) locationProvider.getLastKnownFix() else null
+        var fix = if (hasLocation) locationProvider.getLastKnownFix() else null
         if (fix != null) {
             _locationFix.value = fix
+        } else if (hasLocation) {
+            fix = locationProvider.getFreshFix()
+            if (fix != null) {
+                _locationFix.value = fix
+            }
         }
         val city = (cityOverride ?: uiState.value.settings.manualWeatherCity).trim()
         weatherRepository.getWeather(

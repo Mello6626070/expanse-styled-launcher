@@ -1,6 +1,10 @@
 package com.handterminal.launcher.ui.screens
 
+import android.Manifest
+import android.annotation.SuppressLint
+import android.content.pm.PackageManager
 import androidx.compose.foundation.Canvas
+import androidx.core.content.ContextCompat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -28,6 +32,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -49,8 +54,13 @@ import com.handterminal.launcher.ui.theme.TerminalTheme
 import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
-import org.maplibre.android.maps.MapView
+import org.maplibre.android.location.LocationComponentActivationOptions
+import org.maplibre.android.location.LocationComponentOptions
+import org.maplibre.android.location.modes.CameraMode
+import org.maplibre.android.location.modes.RenderMode
 import org.maplibre.android.maps.MapLibreMap
+import org.maplibre.android.maps.MapView
+import org.maplibre.android.maps.Style
 import java.util.Locale
 
 /**
@@ -155,6 +165,9 @@ fun MapScreen(
                 MapLibreViewHost(
                     latitude = centerLat,
                     longitude = centerLon,
+                    locationFix = locationFix,
+                    locationPermissionGranted = uiState.locationPermissionGranted,
+                    accentColorArgb = palette.accent.toArgb(),
                     zoomLevel = uiState.mapZoomLevel,
                     recenterNonce = recenterNonce,
                     modifier = Modifier.fillMaxSize(),
@@ -247,6 +260,7 @@ fun HomeMapBackdrop(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
+    val palette = TerminalTheme.palette
     val mapAvailable = remember(context) { MapStyleConfig.ensureInitialized(context) }
     val lat = locationFix?.latitude ?: MapStyleConfig.DEFAULT_LATITUDE
     val lon = locationFix?.longitude ?: MapStyleConfig.DEFAULT_LONGITUDE
@@ -256,6 +270,9 @@ fun HomeMapBackdrop(
             MapLibreViewHost(
                 latitude = lat,
                 longitude = lon,
+                locationFix = locationFix,
+                locationPermissionGranted = false,
+                accentColorArgb = palette.accent.toArgb(),
                 zoomLevel = 1.0f,
                 recenterNonce = 0,
                 modifier = Modifier.fillMaxSize(),
@@ -276,6 +293,9 @@ fun HomeMapBackdrop(
 private fun MapLibreViewHost(
     latitude: Double,
     longitude: Double,
+    locationFix: LocationFix?,
+    locationPermissionGranted: Boolean,
+    accentColorArgb: Int,
     zoomLevel: Float,
     recenterNonce: Int,
     modifier: Modifier = Modifier,
@@ -284,11 +304,11 @@ private fun MapLibreViewHost(
     val lifecycleOwner = LocalLifecycleOwner.current
     val mapView = remember { MapView(context) }
     var mapRef by remember { mutableStateOf<MapLibreMap?>(null) }
+    var loadedStyle by remember { mutableStateOf<Style?>(null) }
 
     DisposableEffect(lifecycleOwner, mapView) {
         mapView.getMapAsync { map ->
             mapRef = map
-            map.setStyle(MapStyleConfig.OPEN_FREE_MAP_DARK_STYLE_URL)
             map.uiSettings.isCompassEnabled = false
             map.uiSettings.isLogoEnabled = false
             map.uiSettings.isAttributionEnabled = false
@@ -296,6 +316,9 @@ private fun MapLibreViewHost(
                 .target(LatLng(latitude, longitude))
                 .zoom(MapStyleConfig.toCameraZoom(zoomLevel))
                 .build()
+            map.setStyle(MapStyleConfig.OPEN_FREE_MAP_DARK_STYLE_URL) { style ->
+                loadedStyle = style
+            }
         }
 
         val observer = LifecycleEventObserver { _, event ->
@@ -316,6 +339,26 @@ private fun MapLibreViewHost(
         }
     }
 
+    LaunchedEffect(mapRef, loadedStyle, locationPermissionGranted, accentColorArgb, locationFix) {
+        val map = mapRef ?: return@LaunchedEffect
+        val style = loadedStyle ?: return@LaunchedEffect
+        val hasPermission = locationPermissionGranted && (
+            ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) ==
+                PackageManager.PERMISSION_GRANTED ||
+                ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) ==
+                PackageManager.PERMISSION_GRANTED
+            )
+        if (!hasPermission) return@LaunchedEffect
+
+        enableMapLibreLocation(
+            context = context,
+            map = map,
+            style = style,
+            accentColorArgb = accentColorArgb,
+            locationFix = locationFix,
+        )
+    }
+
     LaunchedEffect(latitude, longitude, zoomLevel, recenterNonce, mapRef) {
         val map = mapRef ?: return@LaunchedEffect
         val camera = CameraPosition.Builder()
@@ -329,6 +372,40 @@ private fun MapLibreViewHost(
         factory = { mapView },
         modifier = modifier,
     )
+}
+
+@SuppressLint("MissingPermission")
+private fun enableMapLibreLocation(
+    context: android.content.Context,
+    map: MapLibreMap,
+    style: Style,
+    accentColorArgb: Int,
+    locationFix: LocationFix?,
+) {
+    runCatching {
+        val component = map.locationComponent
+        if (!component.isLocationComponentActivated) {
+            val options = LocationComponentOptions.builder(context)
+                .foregroundTintColor(accentColorArgb)
+                .bearingTintColor(accentColorArgb)
+                .accuracyColor(accentColorArgb)
+                .accuracyAlpha(0.20f)
+                .pulseEnabled(true)
+                .pulseColor(accentColorArgb)
+                .build()
+            val activation = LocationComponentActivationOptions.builder(context, style)
+                .useDefaultLocationEngine(true)
+                .locationComponentOptions(options)
+                .build()
+            component.activateLocationComponent(activation)
+            component.isLocationComponentEnabled = true
+            component.renderMode = RenderMode.COMPASS
+            component.cameraMode = CameraMode.NONE
+        }
+        locationFix?.let { fix ->
+            component.forceLocationUpdate(fix.toAndroidLocation())
+        }
+    }
 }
 
 @Composable
