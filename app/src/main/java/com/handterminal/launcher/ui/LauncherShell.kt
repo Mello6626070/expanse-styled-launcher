@@ -8,9 +8,14 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import com.handterminal.launcher.domain.model.LauncherUiState
 import com.handterminal.launcher.domain.model.ThumbstickEvent
@@ -60,12 +65,12 @@ fun LauncherShell(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .statusBarsPadding(),
+                    .padding(top = 8.dp),
             ) {
                 TopStatusBar(
                     deviceStatus = uiState.deviceStatus,
                     clockText = clockText,
-                    modifier = Modifier.padding(top = 6.dp),
+                    modifier = Modifier.padding(top = 4.dp, bottom = 6.dp),
                 )
 
                 Row(
@@ -87,7 +92,22 @@ fun LauncherShell(
                         Modifier
                             .weight(1f)
                             .fillMaxHeight()
-                            .padding(horizontal = 8.dp, vertical = 6.dp),
+                            .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+                            .drawWithContent {
+                                drawContent()
+                                val fadeHeightPx = 18.dp.toPx()
+                                if (size.height > fadeHeightPx) {
+                                    drawRect(
+                                        brush = Brush.verticalGradient(
+                                            colors = listOf(Color.Black, Color.Transparent),
+                                            startY = size.height - fadeHeightPx,
+                                            endY = size.height,
+                                        ),
+                                        blendMode = BlendMode.DstIn,
+                                    )
+                                }
+                            }
+                            .padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 10.dp),
                     )
 
                     VerticalEdgeTicker(

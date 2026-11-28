@@ -75,8 +75,8 @@ fun LeftRail(
                 .testTag("left_rail")
                 .width(52.dp)
                 .fillMaxHeight()
-                .padding(vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
+                .padding(top = 20.dp, bottom = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.Top),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             ScreenView.entries.forEach { screen ->

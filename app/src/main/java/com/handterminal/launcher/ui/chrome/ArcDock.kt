@@ -24,10 +24,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -103,33 +108,95 @@ fun ArcDock(
     onRightDockClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Row(
+    val palette = TerminalTheme.palette
+
+    Box(
         modifier = modifier
             .fillMaxWidth()
-            .padding(bottom = 56.dp, top = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(32.dp, Alignment.CenterHorizontally),
-        verticalAlignment = Alignment.CenterVertically,
+            .drawBehind {
+                val archPeakY = 2.dp.toPx()
+                val shoulderY = 14.dp.toPx()
+                val chamfer = 14.dp.toPx()
+                val cx = size.width * 0.5f
+                val bridgeHalfWidth = 52.dp.toPx()
+
+                val deckFill = Path().apply {
+                    moveTo(0f, shoulderY)
+                    lineTo(cx - bridgeHalfWidth - chamfer, shoulderY)
+                    lineTo(cx - bridgeHalfWidth, archPeakY)
+                    lineTo(cx + bridgeHalfWidth, archPeakY)
+                    lineTo(cx + bridgeHalfWidth + chamfer, shoulderY)
+                    lineTo(size.width, shoulderY)
+                    lineTo(size.width, size.height)
+                    lineTo(0f, size.height)
+                    close()
+                }
+                drawPath(
+                    path = deckFill,
+                    brush = Brush.verticalGradient(
+                        colors = listOf(
+                            palette.cardFill.copy(alpha = 0.86f),
+                            palette.baseSurface.copy(alpha = 0.94f),
+                        ),
+                        startY = archPeakY,
+                        endY = size.height,
+                    ),
+                )
+
+                val bridgeOutline = Path().apply {
+                    moveTo(0f, shoulderY)
+                    lineTo(cx - bridgeHalfWidth - chamfer, shoulderY)
+                    lineTo(cx - bridgeHalfWidth, archPeakY)
+                    lineTo(cx + bridgeHalfWidth, archPeakY)
+                    lineTo(cx + bridgeHalfWidth + chamfer, shoulderY)
+                    lineTo(size.width, shoulderY)
+                }
+                drawPath(
+                    path = bridgeOutline,
+                    color = palette.hairlineBorder,
+                    style = Stroke(width = 1.dp.toPx(), join = StrokeJoin.Miter),
+                )
+
+                val centerAccent = Path().apply {
+                    moveTo(cx - bridgeHalfWidth, archPeakY)
+                    lineTo(cx + bridgeHalfWidth, archPeakY)
+                }
+                drawPath(
+                    path = centerAccent,
+                    color = palette.accent.copy(alpha = 0.55f),
+                    style = Stroke(width = 1.25.dp.toPx(), cap = StrokeCap.Square),
+                )
+            },
+        contentAlignment = Alignment.TopCenter,
     ) {
-        DockShortcutRing(
-            action = leftAction,
-            onClick = onLeftDockClick,
+        Row(
             modifier = Modifier
-                .offset(y = 10.dp)
-                .testTag("dock_left_ring"),
-        )
+                .fillMaxWidth()
+                .padding(top = 14.dp, bottom = 52.dp),
+            horizontalArrangement = Arrangement.spacedBy(32.dp, Alignment.CenterHorizontally),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            DockShortcutRing(
+                action = leftAction,
+                onClick = onLeftDockClick,
+                modifier = Modifier
+                    .offset(y = 10.dp)
+                    .testTag("dock_left_ring"),
+            )
 
-        ThumbstickNub(
-            onEvent = onEvent,
-            modifier = Modifier.testTag("thumbstick_nub"),
-        )
+            ThumbstickNub(
+                onEvent = onEvent,
+                modifier = Modifier.testTag("thumbstick_nub"),
+            )
 
-        DockShortcutRing(
-            action = rightAction,
-            onClick = onRightDockClick,
-            modifier = Modifier
-                .offset(y = 10.dp)
-                .testTag("dock_right_ring"),
-        )
+            DockShortcutRing(
+                action = rightAction,
+                onClick = onRightDockClick,
+                modifier = Modifier
+                    .offset(y = 10.dp)
+                    .testTag("dock_right_ring"),
+            )
+        }
     }
 }
 
@@ -142,7 +209,8 @@ private fun DockShortcutRing(
     val palette = TerminalTheme.palette
     val typography = TerminalTheme.typography
     val fullLabel = dockActionLabel(action)
-    val badgeText = fullLabel.take(4)
+    val isBuiltInPhone = fullLabel == "PHONE"
+    val isBuiltInCamera = fullLabel == "CAMERA"
 
     Box(
         modifier = modifier
@@ -158,17 +226,72 @@ private fun DockShortcutRing(
                 color = palette.inactiveRing,
                 style = Stroke(width = 1.dp.toPx()),
             )
+            when {
+                isBuiltInPhone -> drawPhoneGlyph(palette.primaryText)
+                isBuiltInCamera -> drawCameraGlyph(palette.primaryText)
+            }
         }
-        BasicText(
-            text = badgeText,
-            style = typography.monoLabel.copy(
-                fontSize = 9.sp,
-                lineHeight = 11.sp,
-                color = palette.primaryText,
-            ),
-            maxLines = 1,
-        )
+        if (!isBuiltInPhone && !isBuiltInCamera) {
+            BasicText(
+                text = fullLabel.take(3),
+                style = typography.monoLabel.copy(
+                    fontSize = 9.sp,
+                    lineHeight = 11.sp,
+                    color = palette.primaryText,
+                ),
+                maxLines = 1,
+            )
+        }
     }
+}
+
+private fun DrawScope.drawPhoneGlyph(color: Color) {
+    val cx = size.width * 0.5f
+    val cy = size.height * 0.5f
+    val r = 6.dp.toPx()
+    val stroke = 1.35.dp.toPx()
+    val path = Path().apply {
+        moveTo(cx - r * 0.75f, cy - r * 0.45f)
+        lineTo(cx - r * 0.35f, cy - r * 0.85f)
+        lineTo(cx - r * 0.05f, cy - r * 0.35f)
+        lineTo(cx - r * 0.32f, cy - r * 0.1f)
+        lineTo(cx + r * 0.1f, cy + r * 0.32f)
+        lineTo(cx + r * 0.35f, cy + r * 0.05f)
+        lineTo(cx + r * 0.85f, cy + r * 0.35f)
+        lineTo(cx + r * 0.45f, cy + r * 0.75f)
+        lineTo(cx - r * 0.1f, cy + r * 0.55f)
+        lineTo(cx - r * 0.55f, cy + r * 0.1f)
+        close()
+    }
+    drawPath(path = path, color = color, style = Stroke(width = stroke, join = StrokeJoin.Round))
+}
+
+private fun DrawScope.drawCameraGlyph(color: Color) {
+    val cx = size.width * 0.5f
+    val cy = size.height * 0.5f
+    val w = 14.dp.toPx()
+    val h = 10.dp.toPx()
+    val stroke = 1.35.dp.toPx()
+    val left = cx - w * 0.5f
+    val top = cy - h * 0.4f
+    val body = Path().apply {
+        moveTo(left, top + 2.dp.toPx())
+        lineTo(left + 3.5.dp.toPx(), top + 2.dp.toPx())
+        lineTo(left + 4.8.dp.toPx(), top)
+        lineTo(left + w - 4.8.dp.toPx(), top)
+        lineTo(left + w - 3.5.dp.toPx(), top + 2.dp.toPx())
+        lineTo(left + w, top + 2.dp.toPx())
+        lineTo(left + w, top + h)
+        lineTo(left, top + h)
+        close()
+    }
+    drawPath(path = body, color = color, style = Stroke(width = stroke, join = StrokeJoin.Miter))
+    drawCircle(
+        color = color,
+        radius = 2.6.dp.toPx(),
+        center = Offset(cx, top + h * 0.6f),
+        style = Stroke(width = stroke),
+    )
 }
 
 @Composable

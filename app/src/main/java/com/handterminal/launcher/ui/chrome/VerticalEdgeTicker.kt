@@ -80,9 +80,9 @@ fun VerticalEdgeTicker(
                 .fillMaxHeight()
                 .semantics { contentDescription = "Weather ticker" }
                 .clickable(role = Role.Button, onClick = onToggleWeather)
-                .padding(vertical = 16.dp),
+                .padding(top = 24.dp, bottom = 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
+            verticalArrangement = Arrangement.Top,
         ) {
             Canvas(modifier = Modifier.size(5.dp)) {
                 drawRect(color = palette.accent)
