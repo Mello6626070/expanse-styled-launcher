@@ -1,0 +1,452 @@
+package com.handterminal.launcher.ui.screens
+
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Velocity
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.handterminal.launcher.domain.model.FocusZone
+import com.handterminal.launcher.domain.model.LauncherUiState
+import com.handterminal.launcher.domain.model.MediaState
+import com.handterminal.launcher.domain.model.NotificationItem
+import com.handterminal.launcher.ui.chrome.BracketReadoutRow
+import com.handterminal.launcher.ui.chrome.ChamferCard
+import com.handterminal.launcher.ui.chrome.ChamferShape
+import com.handterminal.launcher.ui.chrome.GrantAccessRow
+import com.handterminal.launcher.ui.chrome.TerminalChip
+import com.handterminal.launcher.ui.theme.TerminalTheme
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.sin
+
+private const val MAX_HOME_NOTIFICATIONS = 3
+private const val WAVEFORM_BAR_COUNT = 18
+
+/**
+ * Primary Home viewport hosting the clock/date card, collapsible DEVICE telemetry card,
+ * NOTIFICATIONS summary card, dynamic Active Media card, and vertical/double-tap gestures.
+ */
+@Composable
+fun HomeScreen(
+    uiState: LauncherUiState,
+    clockText: String,
+    dateText: String,
+    onToggleDeviceCard: () -> Unit,
+    onExpandNotifications: () -> Unit,
+    onDismissNotification: (String) -> Unit,
+    onOpenNotification: (NotificationItem) -> Unit,
+    onRequestNotificationAccess: () -> Unit,
+    onMediaPrevious: () -> Unit,
+    onMediaPlayPause: () -> Unit,
+    onMediaNext: () -> Unit,
+    onSwipeUpOpenDrawer: () -> Unit,
+    onSwipeDownNotifications: () -> Unit,
+    onDoubleTapLockScreen: () -> Unit,
+    modifier: Modifier = Modifier,
+    isWaveformPaused: Boolean = false,
+) {
+    val palette = TerminalTheme.palette
+    val typography = TerminalTheme.typography
+    val scrollState = rememberScrollState()
+    val swipeThresholdPx = with(LocalDensity.current) { 48.dp.toPx() }
+    val contentFocused = uiState.focusZone == FocusZone.CONTENT
+
+    val gestureConnection = remember(swipeThresholdPx) {
+        object : NestedScrollConnection {
+            var accumulatedY = 0f
+            var firedThisGesture = false
+
+            override fun onPostScroll(
+                consumed: Offset,
+                available: Offset,
+                source: NestedScrollSource,
+            ): Offset {
+                if (source == NestedScrollSource.UserInput && !firedThisGesture) {
+                    accumulatedY += available.y
+                    if (accumulatedY < -swipeThresholdPx) {
+                        firedThisGesture = true
+                        onSwipeUpOpenDrawer()
+                    } else if (accumulatedY > swipeThresholdPx) {
+                        firedThisGesture = true
+                        onSwipeDownNotifications()
+                    }
+                }
+                return Offset.Zero
+            }
+
+            override suspend fun onPreFling(available: Velocity): Velocity {
+                if (!firedThisGesture) {
+                    if (accumulatedY < -swipeThresholdPx * 0.5f || available.y < -600f) {
+                        firedThisGesture = true
+                        onSwipeUpOpenDrawer()
+                    } else if (accumulatedY > swipeThresholdPx * 0.5f || available.y > 600f) {
+                        firedThisGesture = true
+                        onSwipeDownNotifications()
+                    }
+                }
+                accumulatedY = 0f
+                firedThisGesture = false
+                return Velocity.Zero
+            }
+        }
+    }
+
+    val device = uiState.deviceStatus
+    val modelHeader = device.modelName.trim().ifBlank { "HANDHELD" }.uppercase()
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .testTag("home_screen_root")
+            .nestedScroll(gestureConnection)
+            .pointerInput(Unit) {
+                detectTapGestures(onDoubleTap = { onDoubleTapLockScreen() })
+            },
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(scrollState),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            // Clock & date card
+            ChamferCard(
+                modifier = Modifier.fillMaxWidth(),
+                focused = contentFocused && uiState.media == null,
+            ) {
+                BasicText(
+                    text = clockText,
+                    style = typography.clockDisplay,
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    BasicText(
+                        text = dateText,
+                        style = typography.monoLabel.copy(color = palette.primaryText),
+                    )
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        device.nextAlarm?.let { alarm ->
+                            BasicText(
+                                text = "[ALM $alarm]",
+                                style = typography.monoValue.copy(color = palette.accent),
+                            )
+                        }
+                        BasicText(
+                            text = "[${device.networkSummary}]",
+                            style = typography.monoLabel,
+                        )
+                    }
+                }
+            }
+
+            // Collapsible DEVICE // <MODEL> card
+            ChamferCard(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(role = Role.Button, onClick = onToggleDeviceCard),
+                title = "DEVICE // $modelHeader",
+                headerTrailing = {
+                    BasicText(
+                        text = if (device.expanded) "[-]" else "[+]",
+                        style = typography.monoValue.copy(color = palette.accent),
+                    )
+                },
+            ) {
+                if (device.expanded) {
+                    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        val batteryText = if (device.isCharging) {
+                            "${device.batteryPercent}% CHG"
+                        } else {
+                            "${device.batteryPercent}%"
+                        }
+                        val batteryColor = if (device.batteryPercent <= 15 && !device.isCharging) {
+                            palette.alert
+                        } else {
+                            palette.primaryText
+                        }
+                        BracketReadoutRow(
+                            label = "BATTERY",
+                            value = batteryText,
+                            valueColor = batteryColor,
+                        )
+                        BracketReadoutRow(
+                            label = "NETWORK",
+                            value = device.networkSummary,
+                        )
+                        BracketReadoutRow(
+                            label = "STORAGE",
+                            value = device.storageSummary,
+                        )
+                        BracketReadoutRow(
+                            label = "MEMORY",
+                            value = device.memorySummary,
+                        )
+                    }
+                } else {
+                    BasicText(
+                        text = "TAP TO EXPAND TELEMETRY",
+                        style = typography.monoLabel,
+                    )
+                }
+            }
+
+            // NOTIFICATIONS summary card
+            ChamferCard(
+                modifier = Modifier.fillMaxWidth(),
+                title = "NOTIFICATIONS",
+                headerTrailing = {
+                    TerminalChip(
+                        label = "EXPAND >",
+                        onClick = onExpandNotifications,
+                    )
+                },
+            ) {
+                if (!uiState.notificationAccessGranted) {
+                    GrantAccessRow(
+                        message = "NOTIFICATION ACCESS REQUIRED",
+                        onGrantClick = onRequestNotificationAccess,
+                    )
+                } else if (uiState.notifications.isEmpty()) {
+                    BasicText(
+                        text = "NO ACTIVE NOTIFICATIONS",
+                        style = typography.monoLabel,
+                    )
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        uiState.notifications.take(MAX_HOME_NOTIFICATIONS).forEach { item ->
+                            HomeNotificationSummaryRow(
+                                item = item,
+                                onOpen = { onOpenNotification(item) },
+                                onDismiss = { onDismissNotification(item.key) },
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Dynamic Active Media card
+            uiState.media?.let { media ->
+                ActiveMediaCard(
+                    media = media,
+                    focused = contentFocused,
+                    isWaveformPaused = isWaveformPaused,
+                    onPrevious = onMediaPrevious,
+                    onPlayPause = onMediaPlayPause,
+                    onNext = onMediaNext,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun HomeNotificationSummaryRow(
+    item: NotificationItem,
+    onOpen: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val palette = TerminalTheme.palette
+    val typography = TerminalTheme.typography
+    val shape = remember { ChamferShape(6.dp) }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(palette.baseSurface.copy(alpha = 0.65f), shape)
+            .border(1.dp, palette.hairlineBorder, shape)
+            .clickable(role = Role.Button, onClick = onOpen)
+            .padding(horizontal = 8.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .padding(end = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(1.dp),
+        ) {
+            BasicText(
+                text = "${item.appLabel.uppercase()} // ${item.title}",
+                style = typography.monoValue.copy(fontSize = 11.sp),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (item.text.isNotBlank()) {
+                BasicText(
+                    text = item.text,
+                    style = typography.monoLabel,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        TerminalChip(
+            label = "CLR",
+            onClick = onDismiss,
+            modifier = Modifier.testTag("home_notif_clr_${item.key}"),
+        )
+    }
+}
+
+@Composable
+private fun ActiveMediaCard(
+    media: MediaState,
+    focused: Boolean,
+    isWaveformPaused: Boolean,
+    onPrevious: () -> Unit,
+    onPlayPause: () -> Unit,
+    onNext: () -> Unit,
+) {
+    val palette = TerminalTheme.palette
+    val typography = TerminalTheme.typography
+    val animateBars = media.isPlaying && !isWaveformPaused
+
+    val phase = if (animateBars) {
+        val transition = rememberInfiniteTransition(label = "media_waveform")
+        val value by transition.animateFloat(
+            initialValue = 0f,
+            targetValue = (2.0 * PI).toFloat(),
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 1200, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart,
+            ),
+            label = "media_phase",
+        )
+        value
+    } else {
+        0.7f
+    }
+
+    ChamferCard(
+        modifier = Modifier.fillMaxWidth(),
+        title = "ACTIVE MEDIA",
+        focused = focused,
+        headerTrailing = {
+            BasicText(
+                text = if (media.isPlaying) "[PLAYING]" else "[PAUSED]",
+                style = typography.monoLabel.copy(
+                    color = if (media.isPlaying) palette.accent else palette.secondaryText,
+                ),
+            )
+        },
+    ) {
+        BasicText(
+            text = media.title,
+            style = typography.cardTitle,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        if (media.artist.isNotBlank()) {
+            BasicText(
+                text = media.artist,
+                style = typography.monoLabel,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        Canvas(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(22.dp)
+                .testTag("media_waveform"),
+        ) {
+            val gap = 3.dp.toPx()
+            val barWidth = ((size.width - gap * (WAVEFORM_BAR_COUNT - 1)) / WAVEFORM_BAR_COUNT)
+                .coerceAtLeast(2f)
+            val tipHeight = 2.dp.toPx()
+            for (i in 0 until WAVEFORM_BAR_COUNT) {
+                val factor = if (animateBars) {
+                    val wave = sin(phase + i * 0.55f) * 0.5f + 0.5f
+                    0.22f + 0.78f * abs(wave)
+                } else {
+                    0.18f + (i % 4) * 0.08f
+                }
+                val barHeight = (size.height * factor).coerceAtLeast(tipHeight * 2f)
+                val x = i * (barWidth + gap)
+                val top = size.height - barHeight
+                drawRect(
+                    color = palette.primaryText.copy(alpha = 0.72f),
+                    topLeft = Offset(x, top + tipHeight),
+                    size = Size(barWidth, (barHeight - tipHeight).coerceAtLeast(1f)),
+                )
+                drawRect(
+                    color = palette.accent,
+                    topLeft = Offset(x, top),
+                    size = Size(barWidth, tipHeight),
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            TerminalChip(
+                label = "PREV",
+                onClick = onPrevious,
+                modifier = Modifier.weight(1f),
+            )
+            TerminalChip(
+                label = if (media.isPlaying) "PAUSE" else "PLAY",
+                onClick = onPlayPause,
+                active = media.isPlaying,
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("home_media_play_pause"),
+            )
+            TerminalChip(
+                label = "NEXT",
+                onClick = onNext,
+                modifier = Modifier.weight(1f),
+            )
+        }
+    }
+}

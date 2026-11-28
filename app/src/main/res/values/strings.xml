@@ -1,3 +1,5 @@
 <resources>
     <string name="app_name">Hand Terminal</string>
+    <string name="notification_listener_label">Hand Terminal Notifications</string>
+    <string name="accessibility_service_description">Optional screen lock and notification shade gestures for Hand Terminal</string>
 </resources>
