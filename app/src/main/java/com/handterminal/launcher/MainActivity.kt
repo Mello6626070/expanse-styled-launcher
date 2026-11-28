@@ -1,120 +1,220 @@
 package com.handterminal.launcher
 
+import android.Manifest
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.text.BasicText
-import androidx.compose.runtime.Composable
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
-import com.handterminal.launcher.domain.ThumbstickReducer
-import com.handterminal.launcher.domain.model.FocusZone
-import com.handterminal.launcher.domain.model.LauncherUiState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.handterminal.launcher.domain.model.ScreenView
-import com.handterminal.launcher.domain.model.ThumbstickEvent
+import com.handterminal.launcher.ui.CenterScreenHost
+import com.handterminal.launcher.ui.LauncherCallbacks
 import com.handterminal.launcher.ui.LauncherShell
-import com.handterminal.launcher.ui.chrome.ChamferCard
+import com.handterminal.launcher.ui.LauncherViewModel
 import com.handterminal.launcher.ui.chrome.formatEdgeTickerText
-import com.handterminal.launcher.ui.theme.TerminalTheme
+import com.handterminal.launcher.ui.screens.HomeMapBackdrop
+import kotlinx.coroutines.delay
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 class MainActivity : ComponentActivity() {
+
+    private val viewModel: LauncherViewModel by viewModels()
+
+    private val permissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions(),
+    ) {
+        viewModel.refreshPermissions()
+        viewModel.onRecenterMap()
+        viewModel.onRefreshWeather(force = false)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+
+        onBackPressedDispatcher.addCallback(
+            this,
+            object : OnBackPressedCallback(true) {
+                override fun handleOnBackPressed() {
+                    viewModel.onBackPressed()
+                }
+            },
+        )
+
         setContent {
-            var uiState by remember { mutableStateOf(LauncherUiState()) }
-            val now = remember { LocalDateTime.now() }
-            val clockText = remember(now) {
-                now.format(DateTimeFormatter.ofPattern("HH:mm", Locale.US))
+            val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+            val settingsOpen by viewModel.settingsOpen.collectAsStateWithLifecycle()
+            val iconPacks by viewModel.installedIconPacks.collectAsStateWithLifecycle()
+            val locationFix by viewModel.locationFix.collectAsStateWithLifecycle()
+            val recenterNonce by viewModel.recenterNonce.collectAsStateWithLifecycle()
+            val requestSearchFocus by viewModel.requestSearchFocus.collectAsStateWithLifecycle()
+            val isForeground by viewModel.isForeground.collectAsStateWithLifecycle()
+
+            var now by remember { mutableStateOf(LocalDateTime.now()) }
+            LaunchedEffect(isForeground) {
+                while (isForeground) {
+                    now = LocalDateTime.now()
+                    delay(15_000L)
+                }
             }
-            val dateLabel = remember(now) {
-                now.format(DateTimeFormatter.ofPattern("EEE dd MMM", Locale.US)).uppercase(Locale.US)
+
+            val clockText = remember(now) {
+                now.format(CLOCK_FORMATTER)
+            }
+            val dateText = remember(now) {
+                now.format(FULL_DATE_FORMATTER).uppercase(Locale.US)
+            }
+            val tickerDate = remember(now) {
+                now.format(TICKER_DATE_FORMATTER).uppercase(Locale.US)
             }
             val tickerText = formatEdgeTickerText(
-                dateLabel = dateLabel,
+                dateLabel = tickerDate,
                 weather = uiState.weather,
                 useFahrenheit = uiState.settings.useFahrenheit,
             )
+
+            val callbacks = remember(viewModel) {
+                LauncherCallbacks(
+                    onEvent = viewModel::dispatch,
+                    onSearchQueryChange = viewModel::onSearchQueryChange,
+                    onSearchFocusHandled = viewModel::onSearchFocusHandled,
+                    onOpenSettings = viewModel::onOpenSettings,
+                    onCloseSettings = viewModel::onCloseSettings,
+                    onLaunchApp = viewModel::onLaunchApp,
+                    onPinLeftDock = viewModel::onPinLeftDock,
+                    onPinRightDock = viewModel::onPinRightDock,
+                    onLaunchShortcut = viewModel::onLaunchShortcut,
+                    onToggleHidePackage = viewModel::onToggleHidePackage,
+                    onOpenAppInfo = viewModel::onOpenAppInfo,
+                    onUninstallApp = viewModel::onUninstallApp,
+                    onToggleDeviceCard = viewModel::onToggleDeviceCard,
+                    onDismissNotification = viewModel::onDismissNotification,
+                    onClearAllNotifications = viewModel::onClearAllNotifications,
+                    onOpenNotification = viewModel::onOpenNotification,
+                    onSelectNotificationFilter = viewModel::onSelectNotificationFilter,
+                    onMediaPrevious = viewModel::onMediaPrevious,
+                    onMediaPlayPause = viewModel::onMediaPlayPause,
+                    onMediaNext = viewModel::onMediaNext,
+                    onSwipeUpOpenDrawer = viewModel::onSwipeUpOpenDrawer,
+                    onSwipeDownNotifications = viewModel::onSwipeDownNotifications,
+                    onDoubleTapLockScreen = viewModel::onDoubleTapLockScreen,
+                    onRefreshWeather = { viewModel.onRefreshWeather(force = true) },
+                    onApplyManualCity = viewModel::onApplyManualCity,
+                    onMapZoomIn = { viewModel.onMapZoomStep(0.2f) },
+                    onMapZoomOut = { viewModel.onMapZoomStep(-0.2f) },
+                    onToggleMapGrid = viewModel::onToggleMapGrid,
+                    onRecenterMap = viewModel::onRecenterMap,
+                    onOpenInMaps = viewModel::onOpenInMaps,
+                    onBrightnessChange = viewModel.quickToggleController::setBrightnessPercent,
+                    onToggleAutoBrightness = viewModel.quickToggleController::toggleAutoBrightness,
+                    onVolumeChange = viewModel.quickToggleController::setVolumePercent,
+                    onCycleVolumeChannel = viewModel.quickToggleController::cycleVolumeChannel,
+                    onOpenInternetPanel = viewModel.quickToggleController::openInternetPanel,
+                    onOpenBluetoothPanel = viewModel.quickToggleController::openBluetoothPanel,
+                    onToggleFlashlight = viewModel.quickToggleController::toggleFlashlight,
+                    onToggleDnd = viewModel.quickToggleController::toggleDnd,
+                    onCycleSoundMode = viewModel.quickToggleController::cycleSoundMode,
+                    onToggleAutoRotate = viewModel.quickToggleController::toggleAutoRotate,
+                    onSelectTheme = viewModel::onSelectTheme,
+                    onBackdropScrimChange = viewModel::onBackdropScrimChange,
+                    onToggleNotchContour = viewModel::onToggleNotchContour,
+                    onToggleAmbientWash = viewModel::onToggleAmbientWash,
+                    onToggleHomeMapBackdrop = viewModel::onToggleHomeMapBackdrop,
+                    onSelectIconMode = viewModel::onSelectIconMode,
+                    onSelectIconPack = viewModel::onSelectIconPack,
+                    onToggleIconPackMonoTint = viewModel::onToggleIconPackMonoTint,
+                    onSetLeftDockAction = viewModel::onSetLeftDockAction,
+                    onSetRightDockAction = viewModel::onSetRightDockAction,
+                    onSetUseFahrenheit = viewModel::onSetUseFahrenheit,
+                    onRequestNotificationAccess = viewModel.quickToggleController::openNotificationListenerAccess,
+                    onRequestWriteSettings = viewModel.quickToggleController::openWriteSettingsAccess,
+                    onRequestDndAccess = viewModel.quickToggleController::openDndPolicyAccess,
+                    onRequestBluetoothAccess = ::requestBluetoothPermission,
+                    onRequestLocationAccess = ::requestLocationPermissions,
+                    onRequestAccessibilityAccess = viewModel.quickToggleController::openAccessibilitySettings,
+                    onOpenDefaultLauncher = viewModel.quickToggleController::openDefaultLauncherSettings,
+                    getCachedIcon = viewModel::getCachedIcon,
+                    loadIcon = viewModel::loadIcon,
+                )
+            }
 
             LauncherShell(
                 uiState = uiState,
                 clockText = clockText,
                 tickerText = tickerText,
-                onEvent = { event ->
-                    uiState = ThumbstickReducer.reduce(uiState, event).first
-                },
-                onLeftDockClick = {
-                    uiState = ThumbstickReducer.reduce(
-                        uiState,
-                        ThumbstickEvent.SelectScreen(ScreenView.CONTROLS),
-                    ).first
-                },
-                onRightDockClick = {
-                    uiState = ThumbstickReducer.reduce(
-                        uiState,
-                        ThumbstickEvent.SelectScreen(ScreenView.DRAWER),
-                    ).first
-                },
-                onToggleWeatherTicker = {
-                    val target = if (uiState.activeScreen == ScreenView.WEATHER) {
-                        ScreenView.HOME
-                    } else {
-                        ScreenView.WEATHER
+                onEvent = viewModel::dispatch,
+                onLeftDockClick = viewModel::onLeftDockClick,
+                onRightDockClick = viewModel::onRightDockClick,
+                onToggleWeatherTicker = viewModel::onToggleWeatherTicker,
+                backdropContent = {
+                    if (uiState.activeScreen == ScreenView.HOME && uiState.homeMapBackdrop && !settingsOpen) {
+                        HomeMapBackdrop(locationFix = locationFix)
                     }
-                    uiState = ThumbstickReducer.reduce(
-                        uiState,
-                        ThumbstickEvent.SelectScreen(target),
-                    ).first
                 },
             ) { contentModifier ->
-                PlaceholderCenterViewport(
+                CenterScreenHost(
                     uiState = uiState,
+                    clockText = clockText,
+                    dateText = dateText,
+                    settingsOpen = settingsOpen,
+                    installedIconPacks = iconPacks,
+                    locationFix = locationFix,
+                    recenterNonce = recenterNonce,
+                    requestSearchFocus = requestSearchFocus,
+                    isWaveformPaused = !isForeground,
+                    callbacks = callbacks,
                     modifier = contentModifier,
                 )
             }
         }
     }
-}
 
-@Composable
-private fun PlaceholderCenterViewport(
-    uiState: LauncherUiState,
-    modifier: Modifier = Modifier,
-) {
-    val typography = TerminalTheme.typography
-    val palette = TerminalTheme.palette
-    val contentFocused = uiState.focusZone == FocusZone.CONTENT
+    override fun onStart() {
+        super.onStart()
+        viewModel.onForegroundStart()
+    }
 
-    Column(
-        modifier = modifier,
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        ChamferCard(
-            modifier = Modifier.fillMaxWidth(),
-            title = uiState.activeScreen.name,
-            focused = contentFocused,
-        ) {
-            BasicText(
-                text = "FOCUS // ${uiState.focusZone.name}",
-                style = typography.monoValue.copy(
-                    color = if (contentFocused) palette.accent else palette.primaryText,
-                ),
-            )
-            BasicText(
-                text = "SIDEBARS // ${if (uiState.sidebarsOpen) "OPEN" else "COLLAPSED"}",
-                style = typography.monoLabel,
-            )
+    override fun onResume() {
+        super.onResume()
+        viewModel.refreshPermissions()
+    }
+
+    override fun onStop() {
+        viewModel.onBackgroundStop()
+        super.onStop()
+    }
+
+    private fun requestBluetoothPermission() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            permissionLauncher.launch(arrayOf(Manifest.permission.BLUETOOTH_CONNECT))
+        } else {
+            viewModel.quickToggleController.openBluetoothPanel()
         }
+    }
+
+    private fun requestLocationPermissions() {
+        permissionLauncher.launch(
+            arrayOf(
+                Manifest.permission.ACCESS_FINE_LOCATION,
+                Manifest.permission.ACCESS_COARSE_LOCATION,
+            ),
+        )
+    }
+
+    companion object {
+        private val CLOCK_FORMATTER = DateTimeFormatter.ofPattern("HH:mm", Locale.US)
+        private val FULL_DATE_FORMATTER = DateTimeFormatter.ofPattern("EEE dd MMM yyyy", Locale.US)
+        private val TICKER_DATE_FORMATTER = DateTimeFormatter.ofPattern("EEE dd MMM", Locale.US)
     }
 }
