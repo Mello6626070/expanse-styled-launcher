@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
 import android.media.audiofx.Visualizer
+import android.util.Log
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -84,7 +85,9 @@ class AudioVisualizerMonitor(
                 enabled = true
             }
             visualizer = vis
+            Log.d("AudioVisualizer", "Started Visualizer(0) captureSize=$captureSize")
         }.onFailure {
+            Log.w("AudioVisualizer", "Visualizer(0) failed", it)
             stop()
         }
     }
