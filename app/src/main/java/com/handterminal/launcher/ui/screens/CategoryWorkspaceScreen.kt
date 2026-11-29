@@ -688,18 +688,14 @@ private fun CategoryAppGrid(
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         Box(
-                            modifier = Modifier
-                                .size(38.dp)
-                                .clip(CircleShape)
-                                .border(1.dp, palette.inactiveRing, CircleShape)
-                                .background(palette.baseSurface),
+                            modifier = Modifier.size(38.dp),
                             contentAlignment = Alignment.Center,
                         ) {
                             if (icon != null) {
                                 Image(
                                     bitmap = icon!!,
                                     contentDescription = app.label,
-                                    modifier = Modifier.size(26.dp),
+                                    modifier = Modifier.size(32.dp),
                                 )
                             } else {
                                 BasicText(

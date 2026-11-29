@@ -3,26 +3,29 @@ package com.handterminal.launcher.ui.screens
 import android.Manifest
 import android.annotation.SuppressLint
 import android.content.pm.PackageManager
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Canvas
-import androidx.core.content.ContextCompat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -33,12 +36,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -64,19 +66,22 @@ import org.maplibre.android.maps.Style
 import java.util.Locale
 
 /**
- * Interactive MapLibre dark street map screen with lifecycle synchronization (`ON_STOP` pause),
- * zoom (`0.7x..2.4x`), coordinate grid overlay, center GPS reticle, live street/coord footer,
- * `OPEN IN MAPS >`, and an offline dark grid fallback when tiles/GL are unavailable.
+ * Combined center-locked MapLibre navigation, animated wind flow, tactical wind rose,
+ * and collapsible atmospheric forecast screen (`ScreenView.NAV`).
  */
 @Composable
-fun MapScreen(
+fun NavScreen(
     uiState: LauncherUiState,
     locationFix: LocationFix?,
     recenterNonce: Int,
-    onZoomIn: () -> Unit,
-    onZoomOut: () -> Unit,
+    isWaveformPaused: Boolean,
     onToggleGrid: () -> Unit,
+    onToggleWindLayer: () -> Unit,
+    onToggleWeatherDrawer: () -> Unit,
     onRecenter: () -> Unit,
+    onRefreshWeather: () -> Unit,
+    onApplyManualCity: (String) -> Unit,
+    onResetManualCity: () -> Unit,
     onOpenInMaps: (Double, Double) -> Unit,
     onRequestLocationAccess: () -> Unit,
     modifier: Modifier = Modifier,
@@ -89,15 +94,7 @@ fun MapScreen(
 
     val centerLat = locationFix?.latitude ?: MapStyleConfig.DEFAULT_LATITUDE
     val centerLon = locationFix?.longitude ?: MapStyleConfig.DEFAULT_LONGITUDE
-    val areaLabel = locationFix?.areaLabel ?: "SECTOR // OFFLINE GRID"
-
-    var panOffsetX by remember { mutableFloatStateOf(0f) }
-    var panOffsetY by remember { mutableFloatStateOf(0f) }
-
-    LaunchedEffect(recenterNonce) {
-        panOffsetX = 0f
-        panOffsetY = 0f
-    }
+    val areaLabel = locationFix?.areaLabel ?: "OFFLINE GRID"
 
     Column(
         modifier = modifier.fillMaxSize(),
@@ -109,36 +106,29 @@ fun MapScreen(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                BasicText(
-                    text = "MAP",
-                    style = typography.sectionHeader.copy(color = palette.primaryText),
-                )
-                BasicText(
-                    text = String.format(Locale.US, "[%.1fX]", uiState.mapZoomLevel),
-                    style = typography.monoLabel.copy(color = palette.accent),
-                )
-            }
+            BasicText(
+                text = "NAV",
+                style = typography.sectionHeader.copy(color = palette.primaryText),
+                maxLines = 1,
+                softWrap = false,
+                modifier = Modifier.padding(end = 6.dp),
+            )
 
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                TerminalChip(
-                    label = "-",
-                    onClick = onZoomOut,
-                    modifier = Modifier.testTag("map_zoom_out"),
-                )
-                TerminalChip(
-                    label = "+",
-                    onClick = onZoomIn,
-                    modifier = Modifier.testTag("map_zoom_in"),
-                )
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
                 TerminalChip(
                     label = "GRID",
                     onClick = onToggleGrid,
                     active = uiState.mapGridEnabled,
                     modifier = Modifier.testTag("map_grid_toggle"),
+                )
+                TerminalChip(
+                    label = "WIND",
+                    onClick = onToggleWindLayer,
+                    active = uiState.windLayerEnabled,
+                    modifier = Modifier.testTag("nav_wind_toggle"),
                 )
                 TerminalChip(
                     label = "CENTER",
@@ -149,7 +139,7 @@ fun MapScreen(
             }
         }
 
-        // Map viewport
+        // Center-locked map viewport with wind flow and HUD overlays
         val mapShape = remember { ChamferShape(10.dp) }
         val borderColor = if (contentFocused) palette.accent else palette.hairlineBorder
         Box(
@@ -168,19 +158,11 @@ fun MapScreen(
                     locationFix = locationFix,
                     locationPermissionGranted = uiState.locationPermissionGranted,
                     accentColorArgb = palette.accent.toArgb(),
-                    zoomLevel = uiState.mapZoomLevel,
                     recenterNonce = recenterNonce,
                     modifier = Modifier.fillMaxSize(),
                 )
             } else {
                 OfflineCoordinateGrid(
-                    zoomLevel = uiState.mapZoomLevel,
-                    panOffsetX = panOffsetX,
-                    panOffsetY = panOffsetY,
-                    onPan = { dx, dy ->
-                        panOffsetX += dx
-                        panOffsetY += dy
-                    },
                     modifier = Modifier.fillMaxSize(),
                 )
             }
@@ -189,7 +171,16 @@ fun MapScreen(
                 MapReticleGridOverlay(modifier = Modifier.fillMaxSize())
             }
 
-            // Center GPS reticle
+            if (uiState.windLayerEnabled && uiState.weather != null) {
+                WindParticleOverlay(
+                    windKmh = uiState.weather.windKmh,
+                    windDirectionDegrees = uiState.weather.windDirectionDegrees,
+                    paused = isWaveformPaused,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+
+            // Fixed center GPS target reticle
             Canvas(modifier = Modifier.fillMaxSize()) {
                 val cx = size.width * 0.5f
                 val cy = size.height * 0.5f
@@ -206,16 +197,56 @@ fun MapScreen(
                     center = Offset(cx, cy),
                 )
             }
+
+            // Floating atmospheric summary pill (top-left)
+            AtmosphericSummaryPill(
+                snapshot = uiState.weather,
+                useFahrenheit = uiState.settings.useFahrenheit,
+                drawerOpen = uiState.weatherDrawerOpen,
+                onClick = onToggleWeatherDrawer,
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(8.dp),
+            )
+
+            // Tactical wind rose HUD (top-right)
+            WindRoseHud(
+                weather = uiState.weather,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(8.dp),
+            )
+
+            // Collapsible atmospheric telemetry drawer (bottom overlay)
+            androidx.compose.animation.AnimatedVisibility(
+                visible = uiState.weatherDrawerOpen,
+                enter = slideInVertically { it } + fadeIn(),
+                exit = slideOutVertically { it } + fadeOut(),
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxSize(),
+            ) {
+                AtmosphericDrawer(
+                    uiState = uiState,
+                    focused = contentFocused,
+                    onRefresh = onRefreshWeather,
+                    onApplyManualCity = onApplyManualCity,
+                    onResetManualCity = onResetManualCity,
+                    onRequestLocationAccess = onRequestLocationAccess,
+                    onClose = onToggleWeatherDrawer,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
         }
 
-        if (!uiState.locationPermissionGranted) {
+        if (!uiState.locationPermissionGranted && !uiState.weatherDrawerOpen) {
             GrantAccessRow(
                 message = "LOCATION ACCESS FOR LIVE GPS LOCK",
                 onGrantClick = onRequestLocationAccess,
             )
         }
 
-        // Footer coordinates and external Maps launcher
+        // Compact footer coordinates, drawer toggle, and external Maps launcher
         ChamferCard(
             modifier = Modifier.fillMaxWidth(),
             focused = contentFocused,
@@ -235,19 +266,30 @@ fun MapScreen(
                         text = areaLabel,
                         style = typography.monoValue,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                        softWrap = true,
                     )
                     BasicText(
-                        text = String.format(Locale.US, "LAT %.4f // LON %.4f", centerLat, centerLon),
+                        text = String.format(Locale.US, "%.4f, %.4f", centerLat, centerLon),
                         style = typography.monoLabel,
-                        maxLines = 1,
+                        softWrap = true,
                     )
                 }
-                TerminalChip(
-                    label = "OPEN IN MAPS >",
-                    onClick = { onOpenInMaps(centerLat, centerLon) },
-                    active = true,
-                )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    TerminalChip(
+                        label = "ATMOS",
+                        onClick = onToggleWeatherDrawer,
+                        active = uiState.weatherDrawerOpen,
+                        modifier = Modifier.testTag("nav_atmos_toggle"),
+                    )
+                    TerminalChip(
+                        label = "OPEN IN MAPS >",
+                        onClick = { onOpenInMaps(centerLat, centerLon) },
+                        active = true,
+                    )
+                }
             }
         }
     }
@@ -273,16 +315,11 @@ fun HomeMapBackdrop(
                 locationFix = locationFix,
                 locationPermissionGranted = false,
                 accentColorArgb = palette.accent.toArgb(),
-                zoomLevel = 1.0f,
                 recenterNonce = 0,
                 modifier = Modifier.fillMaxSize(),
             )
         } else {
             OfflineCoordinateGrid(
-                zoomLevel = 1.0f,
-                panOffsetX = 0f,
-                panOffsetY = 0f,
-                onPan = { _, _ -> },
                 modifier = Modifier.fillMaxSize(),
             )
         }
@@ -296,7 +333,6 @@ private fun MapLibreViewHost(
     locationFix: LocationFix?,
     locationPermissionGranted: Boolean,
     accentColorArgb: Int,
-    zoomLevel: Float,
     recenterNonce: Int,
     modifier: Modifier = Modifier,
 ) {
@@ -309,12 +345,19 @@ private fun MapLibreViewHost(
     DisposableEffect(lifecycleOwner, mapView) {
         mapView.getMapAsync { map ->
             mapRef = map
-            map.uiSettings.isCompassEnabled = false
-            map.uiSettings.isLogoEnabled = false
-            map.uiSettings.isAttributionEnabled = false
+            map.uiSettings.apply {
+                isCompassEnabled = false
+                isLogoEnabled = false
+                isAttributionEnabled = false
+                isScrollGesturesEnabled = false
+                isDoubleTapGesturesEnabled = false
+                isQuickZoomGesturesEnabled = false
+                isTiltGesturesEnabled = false
+                isZoomGesturesEnabled = false
+            }
             map.cameraPosition = CameraPosition.Builder()
                 .target(LatLng(latitude, longitude))
-                .zoom(MapStyleConfig.toCameraZoom(zoomLevel))
+                .zoom(MapStyleConfig.BASE_CAMERA_ZOOM)
                 .build()
             map.setStyle(MapStyleConfig.OPEN_FREE_MAP_DARK_STYLE_URL) { style ->
                 loadedStyle = style
@@ -359,11 +402,11 @@ private fun MapLibreViewHost(
         )
     }
 
-    LaunchedEffect(latitude, longitude, zoomLevel, recenterNonce, mapRef) {
+    LaunchedEffect(latitude, longitude, recenterNonce, mapRef) {
         val map = mapRef ?: return@LaunchedEffect
         val camera = CameraPosition.Builder()
             .target(LatLng(latitude, longitude))
-            .zoom(MapStyleConfig.toCameraZoom(zoomLevel))
+            .zoom(MapStyleConfig.BASE_CAMERA_ZOOM)
             .build()
         map.animateCamera(CameraUpdateFactory.newCameraPosition(camera), 250)
     }
@@ -410,24 +453,15 @@ private fun enableMapLibreLocation(
 
 @Composable
 private fun OfflineCoordinateGrid(
-    zoomLevel: Float,
-    panOffsetX: Float,
-    panOffsetY: Float,
-    onPan: (Float, Float) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val palette = TerminalTheme.palette
-    Canvas(
-        modifier = modifier.pointerInput(Unit) {
-            detectDragGestures { change, dragAmount ->
-                change.consume()
-                onPan(dragAmount.x, dragAmount.y)
-            }
-        },
-    ) {
-        val spacing = (42.dp.toPx() * zoomLevel).coerceIn(20.dp.toPx(), 110.dp.toPx())
-        val offsetX = ((panOffsetX % spacing) + spacing) % spacing
-        val offsetY = ((panOffsetY % spacing) + spacing) % spacing
+    Canvas(modifier = modifier) {
+        val spacing = 42.dp.toPx()
+        val cx = size.width * 0.5f
+        val cy = size.height * 0.5f
+        val offsetX = ((cx % spacing) + spacing) % spacing
+        val offsetY = ((cy % spacing) + spacing) % spacing
 
         var x = offsetX
         while (x < size.width) {

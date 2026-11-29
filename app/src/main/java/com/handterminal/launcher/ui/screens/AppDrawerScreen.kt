@@ -495,15 +495,7 @@ private fun DrawerAppTile(
         verticalArrangement = Arrangement.spacedBy(5.dp),
     ) {
         Box(
-            modifier = Modifier
-                .size(42.dp)
-                .clip(CircleShape)
-                .background(palette.cardFill)
-                .border(
-                    width = if (focused) 1.5.dp else 1.dp,
-                    color = if (focused) palette.accent else palette.inactiveRing,
-                    shape = CircleShape,
-                ),
+            modifier = Modifier.size(42.dp),
             contentAlignment = Alignment.Center,
         ) {
             val loaded = iconBitmap
@@ -512,9 +504,7 @@ private fun DrawerAppTile(
                     bitmap = loaded,
                     contentDescription = null,
                     contentScale = ContentScale.Fit,
-                    modifier = Modifier
-                        .size(28.dp)
-                        .clip(CircleShape),
+                    modifier = Modifier.size(32.dp),
                 )
             } else {
                 val monogram = app.label.trim().take(2).uppercase().ifEmpty { "AP" }
