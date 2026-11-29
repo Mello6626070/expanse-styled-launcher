@@ -8,23 +8,26 @@ import androidx.core.content.ContextCompat
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.ln
 
 /**
- * Captures real-time FFT spectrum data from Android's global audio output mix (`sessionId = 0`)
- * via [Visualizer] when `RECORD_AUDIO` permission is granted and media is actively playing.
+ * Captures real-time FFT and waveform spectrum data from Android's global audio output mix
+ * (`sessionId = 0`) via [Visualizer] when `RECORD_AUDIO` permission is granted and media plays.
+ * Emits an empty list until live non-zero audio data arrives so the UI can fall back cleanly.
  */
 class AudioVisualizerMonitor(
     private val context: Context,
 ) {
-    private val _bands = MutableStateFlow(idleBands())
+    private val _bands = MutableStateFlow<List<Float>>(emptyList())
     val bands: StateFlow<List<Float>> = _bands.asStateFlow()
 
     private val _hasPermission = MutableStateFlow(checkPermission())
     val hasPermission: StateFlow<Boolean> = _hasPermission.asStateFlow()
 
     private var visualizer: Visualizer? = null
+    private var receivedFftSignal = false
 
     fun refreshPermission(): Boolean {
         val granted = checkPermission()
@@ -39,18 +42,27 @@ class AudioVisualizerMonitor(
         if (!refreshPermission()) return
         if (visualizer != null) return
 
+        receivedFftSignal = false
         runCatching {
             val range = Visualizer.getCaptureSizeRange()
             val captureSize = range[1].coerceAtMost(256).coerceAtLeast(range[0])
             val vis = Visualizer(0).apply {
+                enabled = false
                 this.captureSize = captureSize
+                runCatching { scalingMode = Visualizer.SCALING_MODE_NORMALIZED }
                 setDataCaptureListener(
                     object : Visualizer.OnDataCaptureListener {
                         override fun onWaveFormDataCapture(
                             visualizer: Visualizer?,
                             waveform: ByteArray?,
                             samplingRate: Int,
-                        ) = Unit
+                        ) {
+                            if (receivedFftSignal || waveform == null || waveform.isEmpty()) return
+                            val waveBands = computeWaveformBands(waveform, BAR_COUNT, _bands.value)
+                            if (waveBands.any { it > 0.14f }) {
+                                _bands.value = waveBands
+                            }
+                        }
 
                         override fun onFftDataCapture(
                             visualizer: Visualizer?,
@@ -58,11 +70,15 @@ class AudioVisualizerMonitor(
                             samplingRate: Int,
                         ) {
                             if (fft == null || fft.size < 4) return
-                            _bands.value = computeFftBands(fft, BAR_COUNT, _bands.value)
+                            val fftBands = computeFftBands(fft, BAR_COUNT, _bands.value)
+                            if (fftBands.any { it > 0.14f }) {
+                                receivedFftSignal = true
+                                _bands.value = fftBands
+                            }
                         }
                     },
                     Visualizer.getMaxCaptureRate() / 2,
-                    false,
+                    true,
                     true,
                 )
                 enabled = true
@@ -79,7 +95,8 @@ class AudioVisualizerMonitor(
             visualizer?.release()
         }
         visualizer = null
-        _bands.value = idleBands()
+        receivedFftSignal = false
+        _bands.value = emptyList()
     }
 
     private fun checkPermission(): Boolean = ContextCompat.checkSelfPermission(
@@ -90,9 +107,6 @@ class AudioVisualizerMonitor(
     companion object {
         const val BAR_COUNT = 24
         private val MAX_LOG_MAG = ln(1.0 + 90.0).toFloat()
-
-        fun idleBands(count: Int = BAR_COUNT): List<Float> =
-            List(count) { i -> 0.12f + (i % 4) * 0.04f }
 
         /** Converts raw Android [Visualizer] FFT bytes into smoothed `0f..1f` bar magnitudes. */
         fun computeFftBands(
@@ -118,6 +132,27 @@ class AudioVisualizerMonitor(
                 }
                 val normalized = (ln(1.0 + peakMag.toDouble()).toFloat() / MAX_LOG_MAG)
                     .coerceIn(0.10f, 1.0f)
+                val prev = previous.getOrElse(barIdx) { 0.12f }
+                (normalized * 0.65f + prev * 0.35f).coerceIn(0.10f, 1.0f)
+            }
+        }
+
+        /** Converts raw unsigned 8-bit PCM waveform bytes (centered at 128) into smoothed `0f..1f` bars. */
+        fun computeWaveformBands(
+            waveform: ByteArray,
+            barCount: Int = BAR_COUNT,
+            previous: List<Float> = emptyList(),
+        ): List<Float> {
+            val step = (waveform.size / barCount).coerceAtLeast(1)
+            return List(barCount) { barIdx ->
+                val start = (barIdx * step).coerceIn(0, waveform.lastIndex)
+                val end = ((start + step).coerceAtMost(waveform.size))
+                var peak = 0
+                for (i in start until end) {
+                    val amp = abs((waveform[i].toInt() and 0xFF) - 128)
+                    if (amp > peak) peak = amp
+                }
+                val normalized = (0.10f + (peak / 96f) * 0.90f).coerceIn(0.10f, 1.0f)
                 val prev = previous.getOrElse(barIdx) { 0.12f }
                 (normalized * 0.65f + prev * 0.35f).coerceIn(0.10f, 1.0f)
             }
