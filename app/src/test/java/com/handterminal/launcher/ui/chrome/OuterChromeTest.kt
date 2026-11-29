@@ -8,11 +8,13 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
 import com.handterminal.launcher.domain.model.DeviceStatus
 import com.handterminal.launcher.domain.model.DockAction
@@ -129,15 +131,15 @@ class OuterChromeTest {
             pressureHpa = 1014,
         )
         assertEquals(
-            "FRI 27 NOV // 25C CLEAR // 1014 HPA",
+            "FRI 27 NOV · 25C CLEAR · 1014 HPA",
             formatEdgeTickerText(dateLabel = "FRI 27 NOV", weather = snapshot, useFahrenheit = false),
         )
         assertEquals(
-            "FRI 27 NOV // 78F CLEAR // 1014 HPA",
+            "FRI 27 NOV · 78F CLEAR · 1014 HPA",
             formatEdgeTickerText(dateLabel = "FRI 27 NOV", weather = snapshot, useFahrenheit = true),
         )
         assertEquals(
-            "FRI 27 NOV // --C NO DATA // ---- HPA",
+            "FRI 27 NOV · --C NO DATA · ---- HPA",
             formatEdgeTickerText(dateLabel = "FRI 27 NOV", weather = null, useFahrenheit = false),
         )
     }
@@ -150,7 +152,17 @@ class OuterChromeTest {
         var weatherTickerTapped = false
 
         val uiState = LauncherUiState(
-            activeScreen = ScreenView.HOME,
+            activeCategoryId = com.handterminal.launcher.domain.model.DefaultCategories.HOME_ID,
+            resolvedRailItems = listOf(
+                com.handterminal.launcher.domain.model.RailItem.OpenTool(
+                    com.handterminal.launcher.domain.model.LauncherTool.ALL_APPS,
+                    "APPS",
+                ),
+                com.handterminal.launcher.domain.model.RailItem.LaunchApp(
+                    packageName = "com.example.note",
+                    label = "Note",
+                ),
+            ),
             railFocusIdx = 0,
             focusZone = FocusZone.RAIL,
             sidebarsOpen = true,
@@ -171,7 +183,7 @@ class OuterChromeTest {
             LauncherShell(
                 uiState = uiState,
                 clockText = "00:29",
-                tickerText = "FRI 27 NOV // 25C CLEAR // 1014 HPA",
+                tickerText = "FRI 27 NOV · 25C CLEAR · 1014 HPA",
                 onEvent = { events.add(it) },
                 onLeftDockClick = { leftDockTapped = true },
                 onRightDockClick = { rightDockTapped = true },
@@ -196,9 +208,22 @@ class OuterChromeTest {
 
         composeRule.onNodeWithTag("left_rail").assertIsDisplayed()
         composeRule.onNodeWithTag("vertical_edge_ticker").assertIsDisplayed()
+        composeRule.onNodeWithTag("category_strip").assertIsDisplayed()
+        composeRule.onNodeWithTag("top_alerts_badge").assertIsDisplayed()
 
-        composeRule.onNodeWithContentDescription("Map").performClick()
-        assertTrue(events.contains(ThumbstickEvent.SelectScreen(ScreenView.MAP)))
+        composeRule.onNodeWithContentDescription("APPS").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Note").assertIsDisplayed()
+
+        composeRule.onNodeWithContentDescription("Category COMMS").performClick()
+        assertTrue(events.contains(ThumbstickEvent.SelectCategory("comms")))
+
+        composeRule.onNodeWithTag("top_alerts_badge").performClick()
+        assertTrue(events.contains(ThumbstickEvent.OpenTool(com.handterminal.launcher.domain.model.LauncherTool.NOTIFICATIONS)))
+
+        composeRule.onNodeWithTag("category_strip")
+            .performScrollToNode(hasContentDescription("Edit categories"))
+        composeRule.onNodeWithContentDescription("Edit categories").performClick()
+        assertTrue(events.contains(ThumbstickEvent.OpenTool(com.handterminal.launcher.domain.model.LauncherTool.CATEGORY_EDITOR)))
 
         composeRule.onNodeWithTag("vertical_edge_ticker").performClick()
         assertTrue(weatherTickerTapped)
@@ -224,7 +249,7 @@ class OuterChromeTest {
             LauncherShell(
                 uiState = collapsedState,
                 clockText = "12:00",
-                tickerText = "FRI 27 NOV // 25C CLEAR // 1014 HPA",
+                tickerText = "FRI 27 NOV · 25C CLEAR · 1014 HPA",
                 onEvent = {},
                 onLeftDockClick = {},
                 onRightDockClick = {},
@@ -236,6 +261,7 @@ class OuterChromeTest {
 
         composeRule.onNodeWithTag("left_rail").assertDoesNotExist()
         composeRule.onNodeWithTag("vertical_edge_ticker").assertDoesNotExist()
+        composeRule.onNodeWithTag("category_strip").assertDoesNotExist()
     }
 
     @Test
@@ -246,7 +272,7 @@ class OuterChromeTest {
             LauncherShell(
                 uiState = LauncherUiState(),
                 clockText = "00:30",
-                tickerText = "FRI 27 NOV // 25C CLEAR // 1014 HPA",
+                tickerText = "FRI 27 NOV · 25C CLEAR · 1014 HPA",
                 onEvent = { events.add(it) },
                 onLeftDockClick = {},
                 onRightDockClick = {},
@@ -276,5 +302,34 @@ class OuterChromeTest {
         composeRule.waitForIdle()
         assertTrue(events.contains(ThumbstickEvent.HoldToggleSidebars))
         assertFalse(events.contains(ThumbstickEvent.Tap))
+    }
+
+    @Test
+    fun chargingStateRendersGlowingPerimeterAndBattery() {
+        val chargingState = LauncherUiState(
+            deviceStatus = DeviceStatus(
+                batteryPercent = 92,
+                isCharging = true,
+                networkSummary = "WIFI",
+                signalBars = 4,
+            ),
+        )
+
+        composeRule.setContent {
+            LauncherShell(
+                uiState = chargingState,
+                clockText = "14:45",
+                tickerText = "SAT 28 NOV · 28C CLEAR",
+                onEvent = {},
+                onLeftDockClick = {},
+                onRightDockClick = {},
+                onToggleWeatherTicker = {},
+            ) { contentModifier ->
+                Box(modifier = contentModifier.fillMaxSize())
+            }
+        }
+
+        composeRule.onNodeWithText("[92%]").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Power glyph").assertIsDisplayed()
     }
 }

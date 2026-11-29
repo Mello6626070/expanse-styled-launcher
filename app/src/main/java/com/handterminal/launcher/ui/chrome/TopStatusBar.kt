@@ -1,6 +1,9 @@
 package com.handterminal.launcher.ui.chrome
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -9,17 +12,22 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.handterminal.launcher.domain.model.DeviceStatus
 import com.handterminal.launcher.ui.theme.TerminalTheme
 
@@ -33,6 +41,8 @@ fun TopStatusBar(
     deviceStatus: DeviceStatus,
     clockText: String,
     modifier: Modifier = Modifier,
+    unreadCount: Int = 0,
+    onOpenNotifications: () -> Unit = {},
 ) {
     val palette = TerminalTheme.palette
     val typography = TerminalTheme.typography
@@ -67,6 +77,7 @@ fun TopStatusBar(
                 val stroke = 1.dp.toPx()
                 val capWidth = 2.dp.toPx()
                 val bodyWidth = (size.width - capWidth - stroke).coerceAtLeast(1f)
+
                 drawRect(
                     color = palette.hairlineBorder,
                     topLeft = Offset(stroke * 0.5f, stroke * 0.5f),
@@ -92,7 +103,7 @@ fun TopStatusBar(
 
             BasicText(
                 text = "[$clampedBattery%]",
-                style = typography.monoValue,
+                style = typography.monoValue.copy(color = palette.primaryText),
             )
         }
 
@@ -144,7 +155,7 @@ fun TopStatusBar(
                     .size(13.dp)
                     .semantics { contentDescription = "Power glyph" },
             ) {
-                val color = if (deviceStatus.isCharging) palette.accent else palette.secondaryText
+                val color = palette.secondaryText
                 val stroke = 1.3.dp.toPx()
                 val pad = 2.dp.toPx()
                 drawArc(
@@ -169,6 +180,27 @@ fun TopStatusBar(
             Canvas(modifier = Modifier.size(5.dp)) {
                 drawRect(color = palette.accent)
             }
+
+            Spacer(modifier = Modifier.width(2.dp))
+
+            val alertBorder = if (unreadCount > 0) palette.accent else palette.hairlineBorder
+            val alertTextColor = if (unreadCount > 0) palette.accent else palette.secondaryText
+            BasicText(
+                text = if (unreadCount > 0) "ALERTS [$unreadCount]" else "ALERTS",
+                style = typography.ticker.copy(
+                    fontSize = 9.sp,
+                    lineHeight = 10.sp,
+                    color = alertTextColor,
+                ),
+                modifier = Modifier
+                    .testTag("top_alerts_badge")
+                    .clip(RoundedCornerShape(3.dp))
+                    .border(1.dp, alertBorder, RoundedCornerShape(3.dp))
+                    .background(if (unreadCount > 0) palette.accent.copy(alpha = 0.12f) else palette.baseSurface.copy(alpha = 0.3f))
+                    .semantics { contentDescription = "Open notifications" }
+                    .clickable(role = Role.Button, onClick = onOpenNotifications)
+                    .padding(horizontal = 5.dp, vertical = 2.dp),
+            )
 
             Spacer(modifier = Modifier.width(2.dp))
 

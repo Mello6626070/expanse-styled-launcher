@@ -115,6 +115,7 @@ fun AppDrawerScreen(
     modifier: Modifier = Modifier,
     requestSearchFocus: Boolean = false,
     onSearchFocusHandled: () -> Unit = {},
+    onSetAppCategories: (String, Set<String>) -> Unit = { _, _ -> },
     getCachedIcon: (AppEntry) -> ImageBitmap? = { null },
     loadIcon: suspend (AppEntry) -> ImageBitmap? = { null },
 ) {
@@ -167,10 +168,14 @@ fun AppDrawerScreen(
                     BasicText(
                         text = "APP DRAWER",
                         style = typography.sectionHeader.copy(color = palette.primaryText),
+                        maxLines = 1,
+                        softWrap = false,
                     )
                     BasicText(
                         text = "[${apps.size}]",
                         style = typography.monoLabel.copy(color = palette.accent),
+                        maxLines = 1,
+                        softWrap = false,
                     )
                 }
             }
@@ -316,6 +321,19 @@ fun AppDrawerScreen(
                 onUninstall = {
                     onUninstallApp(targetApp)
                     longPressedApp = null
+                },
+                categories = uiState.settings.categories,
+                assignedCategoryIds = com.handterminal.launcher.domain.AppCategoryClassifier.categoriesFor(
+                    targetApp,
+                    uiState.settings.appCategoryOverrides,
+                ),
+                onToggleCategory = { catId ->
+                    val current = com.handterminal.launcher.domain.AppCategoryClassifier.categoriesFor(
+                        targetApp,
+                        uiState.settings.appCategoryOverrides,
+                    )
+                    val next = if (catId in current) current - catId else current + catId
+                    onSetAppCategories(targetApp.packageName, next)
                 },
             )
         }
@@ -506,6 +524,8 @@ private fun DrawerAppTile(
                         fontSize = 11.sp,
                         color = if (focused) palette.accent else palette.primaryText,
                     ),
+                    maxLines = 1,
+                    softWrap = false,
                 )
             }
         }
@@ -518,8 +538,8 @@ private fun DrawerAppTile(
                 color = if (focused) palette.accent else palette.primaryText,
                 textAlign = TextAlign.Center,
             ),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
+            maxLines = 2,
+            softWrap = true,
         )
     }
 }
@@ -596,6 +616,9 @@ private fun AppActionSheet(
     onToggleHide: () -> Unit,
     onOpenAppInfo: () -> Unit,
     onUninstall: () -> Unit,
+    categories: List<com.handterminal.launcher.domain.model.LauncherCategory> = emptyList(),
+    assignedCategoryIds: Set<String> = emptySet(),
+    onToggleCategory: (String) -> Unit = {},
 ) {
     val palette = TerminalTheme.palette
     val typography = TerminalTheme.typography
@@ -630,8 +653,7 @@ private fun AppActionSheet(
             BasicText(
                 text = app.packageName,
                 style = typography.monoLabel,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+                softWrap = true,
             )
 
             Spacer(modifier = Modifier.height(10.dp))
@@ -692,6 +714,25 @@ private fun AppActionSheet(
                         onClick = onUninstall,
                     )
                 }
+                if (categories.isNotEmpty()) {
+                    BasicText(
+                        text = "CATEGORIES",
+                        style = typography.sectionHeader,
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        categories.filter { it.id != "home" }.take(4).forEach { cat ->
+                            ActionChip(
+                                label = cat.label,
+                                onClick = { onToggleCategory(cat.id) },
+                                accent = cat.id in assignedCategoryIds,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    }
+                }
             }
         }
     }
@@ -721,7 +762,8 @@ private fun ActionChip(
         BasicText(
             text = label,
             style = typography.monoValue.copy(fontSize = 11.sp, color = textColor),
-            maxLines = 1,
+            maxLines = 2,
+            softWrap = true,
         )
     }
 }
@@ -751,8 +793,11 @@ private fun SheetRowButton(
         BasicText(
             text = label,
             style = typography.monoValue.copy(fontSize = 11.sp, color = textColor),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
+            maxLines = 2,
+            softWrap = true,
+            modifier = Modifier
+                .weight(1f)
+                .padding(end = 8.dp),
         )
         BasicText(
             text = trailing,
@@ -760,6 +805,8 @@ private fun SheetRowButton(
                 fontSize = 11.sp,
                 color = tint ?: palette.secondaryText,
             ),
+            maxLines = 1,
+            softWrap = false,
         )
     }
 }

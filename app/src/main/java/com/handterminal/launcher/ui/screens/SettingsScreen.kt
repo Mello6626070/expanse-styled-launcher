@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
@@ -26,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.handterminal.launcher.data.apps.IconPackInfo
@@ -165,8 +167,8 @@ fun SettingsScreen(
                 ) {
                     IconMode.entries.forEach { mode ->
                         val label = when (mode) {
-                            IconMode.MONOCHROME_RING -> "MONO RING"
-                            IconMode.ICON_PACK -> "ICON PACK"
+                            IconMode.MONOCHROME_RING -> "MONO"
+                            IconMode.ICON_PACK -> "PACK"
                             IconMode.ORIGINAL_COLOR -> "ORIGINAL"
                         }
                         TerminalChip(
@@ -250,13 +252,13 @@ fun SettingsScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     TerminalChip(
-                        label = "CELSIUS (°C)",
+                        label = "CELSIUS",
                         onClick = { onSetUseFahrenheit(false) },
                         active = !settings.useFahrenheit,
                         modifier = Modifier.weight(1f),
                     )
                     TerminalChip(
-                        label = "FAHRENHEIT (°F)",
+                        label = "FAHRENHEIT",
                         onClick = { onSetUseFahrenheit(true) },
                         active = settings.useFahrenheit,
                         modifier = Modifier.weight(1f),
@@ -423,6 +425,7 @@ private fun DockActionPickerModal(
                 }
             }
         }
+        Spacer(modifier = Modifier.height(24.dp))
     }
 }
 
@@ -465,8 +468,8 @@ private fun SettingsActionRow(
         BasicText(
             text = label,
             style = typography.monoValue,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
+            maxLines = 2,
+            softWrap = true,
             modifier = Modifier
                 .weight(1f)
                 .padding(end = 8.dp),
@@ -475,12 +478,18 @@ private fun SettingsActionRow(
             text = trailing,
             style = typography.monoLabel.copy(
                 color = if (highlighted) palette.accent else palette.secondaryText,
+                textAlign = TextAlign.End,
             ),
+            maxLines = 2,
+            softWrap = true,
+            modifier = Modifier.widthIn(max = 160.dp),
         )
     }
 }
 
 private fun dockActionLabel(action: DockAction): String = when (action) {
     is DockAction.LaunchApp -> action.label.ifBlank { action.packageName }.uppercase()
-    is DockAction.OpenScreen -> "SCREEN // ${action.screen.name}"
+    is DockAction.OpenScreen -> "SCREEN · ${action.screen.name}"
+    is DockAction.OpenTool -> "TOOL · ${action.tool.name}"
+    is DockAction.OpenCategory -> "CAT · ${action.categoryId.uppercase()}"
 }

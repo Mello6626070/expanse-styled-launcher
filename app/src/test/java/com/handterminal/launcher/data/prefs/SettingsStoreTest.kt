@@ -1,11 +1,19 @@
 package com.handterminal.launcher.data.prefs
 
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
+import com.handterminal.launcher.domain.model.CategoryModule
+import com.handterminal.launcher.domain.model.DefaultCategories
 import com.handterminal.launcher.domain.model.DockAction
 import com.handterminal.launcher.domain.model.IconMode
+import com.handterminal.launcher.domain.model.LauncherCategory
 import com.handterminal.launcher.domain.model.LauncherSettings
+import com.handterminal.launcher.domain.model.LauncherTool
+import com.handterminal.launcher.domain.model.RailItem
 import com.handterminal.launcher.domain.model.ScreenView
 import com.handterminal.launcher.domain.model.TerminalThemeId
+import com.handterminal.launcher.domain.model.WebBookmark
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -99,14 +107,77 @@ class SettingsStoreTest {
             activityName = "com.example.dialer.DialerActivity",
             label = "DIALER",
         )
-        val rightScreen = DockAction.OpenScreen(ScreenView.MAP)
+        val rightCategory = DockAction.OpenCategory(DefaultCategories.NAV_ID)
 
         settingsStore.setLeftDockAction(leftApp)
-        settingsStore.setRightDockAction(rightScreen)
+        settingsStore.setRightDockAction(rightCategory)
 
         val updated = settingsStore.settings.first()
         assertEquals(leftApp, updated.leftDockAction)
-        assertEquals(rightScreen, updated.rightDockAction)
+        assertEquals(rightCategory, updated.rightDockAction)
+    }
+
+    @Test
+    fun migratesLegacyMapAndWeatherDockScreensToNav() = runTest {
+        val dataStoreFile = tempFolder.newFile("legacy_dock_settings.preferences_pb")
+        val legacyDataStore = PreferenceDataStoreFactory.create(
+            scope = storeScope,
+            produceFile = { dataStoreFile },
+        )
+        legacyDataStore.edit { prefs ->
+            prefs[stringPreferencesKey("left_dock_action")] =
+                """{"kind":"screen","screen":"MAP"}"""
+            prefs[stringPreferencesKey("right_dock_action")] =
+                """{"kind":"screen","screen":"WEATHER"}"""
+        }
+        val legacyStore = SettingsStore(legacyDataStore)
+        val settings = legacyStore.settings.first()
+        assertEquals(DockAction.OpenCategory(DefaultCategories.NAV_ID), settings.leftDockAction)
+        assertEquals(DockAction.OpenCategory(DefaultCategories.NAV_ID), settings.rightDockAction)
+    }
+
+    @Test
+    fun persistsCategoriesAppOverridesScratchpadAndBookmarks() = runTest {
+        val custom = LauncherCategory(
+            id = "custom_lab",
+            label = "LAB",
+            iconKey = "custom",
+            visible = true,
+            themeOverride = TerminalThemeId.CYAN,
+            autoDnd = true,
+            leftDockOverride = DockAction.OpenTool(LauncherTool.SCRATCHPAD),
+            rightDockOverride = DockAction.OpenCategory(DefaultCategories.HOME_ID),
+            modules = listOf(CategoryModule.FOCUS_TIMER, CategoryModule.SCRATCHPAD, CategoryModule.CATEGORY_APPS),
+            railItems = listOf(
+                RailItem.OpenTool(LauncherTool.FOCUS_TIMER, "TIMER"),
+                RailItem.RunIntent("SCRIPT", "termux://run", "com.termux"),
+            ),
+        )
+        settingsStore.saveCategories(DefaultCategories.defaults() + custom)
+        settingsStore.setAppCategories("com.termux", setOf("custom_lab", "system"))
+        settingsStore.setScratchpadText("Dijkstra weights")
+        settingsStore.saveWebBookmarks(listOf(WebBookmark("u1", "Docs", "https://example.com")))
+
+        val updated = settingsStore.settings.first()
+        assertEquals(10, updated.categories.size)
+        assertEquals(custom, updated.categories.last())
+        assertEquals(setOf("custom_lab", "system"), updated.appCategoryOverrides["com.termux"])
+        assertEquals("Dijkstra weights", updated.scratchpadText)
+        assertEquals(listOf(WebBookmark("u1", "Docs", "https://example.com")), updated.webBookmarks)
+    }
+
+    @Test
+    fun fallsBackToDefaultsWhenCategoriesJsonIsCorrupt() = runTest {
+        val corruptFile = tempFolder.newFile("corrupt_categories.preferences_pb")
+        val corruptDs = PreferenceDataStoreFactory.create(
+            scope = storeScope,
+            produceFile = { corruptFile },
+        )
+        corruptDs.edit { prefs ->
+            prefs[stringPreferencesKey("categories_json")] = "{not-valid-json"
+        }
+        val corruptStore = SettingsStore(corruptDs)
+        assertEquals(DefaultCategories.defaults(), corruptStore.settings.first().categories)
     }
 
     @Test

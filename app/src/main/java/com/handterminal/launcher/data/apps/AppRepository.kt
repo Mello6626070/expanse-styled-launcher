@@ -248,6 +248,21 @@ class AppRepository(
         false
     }
 
+    /** Launches a URI, deep link, or explicit Android action/package safely. */
+    fun runCustomIntent(uriOrAction: String, packageName: String = ""): Boolean {
+        val trimmed = uriOrAction.trim()
+        if (trimmed.isBlank()) return false
+        val intent = if ("://" in trimmed) {
+            Intent(Intent.ACTION_VIEW, Uri.parse(trimmed))
+        } else {
+            Intent(trimmed)
+        }.apply {
+            if (packageName.isNotBlank()) setPackage(packageName)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        return runCatching { context.startActivity(intent) }.isSuccess
+    }
+
     /** Opens system App Info details for [packageName]. */
     fun openAppInfo(packageName: String) {
         val intent = Intent(
@@ -278,6 +293,7 @@ class AppRepository(
             activityName = info.componentName.className,
             label = info.label?.toString()?.ifBlank { appInfo.packageName } ?: appInfo.packageName,
             isSystemApp = isSystem,
+            systemCategory = appInfo.category,
             shortcuts = shortcuts,
         )
     }

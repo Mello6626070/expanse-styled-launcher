@@ -7,19 +7,20 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
+import com.handterminal.launcher.domain.model.DefaultCategories
+import com.handterminal.launcher.domain.model.LauncherTool
 import com.handterminal.launcher.domain.model.LauncherUiState
 import com.handterminal.launcher.domain.model.ThumbstickEvent
 import com.handterminal.launcher.ui.chrome.ArcDock
+import com.handterminal.launcher.ui.chrome.CategoryStrip
 import com.handterminal.launcher.ui.chrome.ChamferFrameOverlay
 import com.handterminal.launcher.ui.chrome.LeftRail
 import com.handterminal.launcher.ui.chrome.TopStatusBar
@@ -44,7 +45,12 @@ fun LauncherShell(
     backdropContent: @Composable () -> Unit = {},
     centerContent: @Composable (Modifier) -> Unit,
 ) {
-    TerminalTheme(themeId = uiState.settings.themeId) {
+    val activeCategory = uiState.settings.categories.firstOrNull { it.id == uiState.activeCategoryId }
+        ?: uiState.settings.categories.firstOrNull()
+        ?: DefaultCategories.defaults().first()
+    val effectiveThemeId = activeCategory.themeOverride ?: uiState.settings.themeId
+
+    TerminalTheme(themeId = effectiveThemeId) {
         val palette = TerminalTheme.palette
         val scrimAlpha = uiState.settings.backdropScrim.coerceIn(0.45f, 1.0f)
 
@@ -60,6 +66,7 @@ fun LauncherShell(
             ChamferFrameOverlay(
                 notchContourEnabled = uiState.settings.notchContourEnabled,
                 ambientWashEnabled = uiState.settings.ambientWashEnabled,
+                isCharging = uiState.deviceStatus.isCharging,
             )
 
             Column(
@@ -70,6 +77,10 @@ fun LauncherShell(
                 TopStatusBar(
                     deviceStatus = uiState.deviceStatus,
                     clockText = clockText,
+                    unreadCount = uiState.notifications.size,
+                    onOpenNotifications = {
+                        onEvent(ThumbstickEvent.OpenTool(LauncherTool.NOTIFICATIONS))
+                    },
                     modifier = Modifier.padding(top = 4.dp, bottom = 6.dp),
                 )
 
@@ -79,36 +90,44 @@ fun LauncherShell(
                         .fillMaxWidth(),
                 ) {
                     LeftRail(
-                        activeScreen = uiState.activeScreen,
+                        railItems = uiState.resolvedRailItems,
+                        railFocusIdx = uiState.railFocusIdx,
+                        activeToolOverlay = uiState.activeToolOverlay,
                         focusZone = uiState.focusZone,
                         unreadCount = uiState.notifications.size,
                         sidebarsOpen = uiState.sidebarsOpen,
-                        onSelectScreen = { screen ->
-                            onEvent(ThumbstickEvent.SelectScreen(screen))
+                        onActivateRailItem = { item ->
+                            onEvent(ThumbstickEvent.ActivateRailItem(item))
                         },
                     )
 
-                    centerContent(
-                        Modifier
+                    Box(
+                        modifier = Modifier
                             .weight(1f)
-                            .fillMaxHeight()
-                            .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
-                            .drawWithContent {
-                                drawContent()
-                                val fadeHeightPx = 18.dp.toPx()
-                                if (size.height > fadeHeightPx) {
-                                    drawRect(
-                                        brush = Brush.verticalGradient(
-                                            colors = listOf(Color.Black, Color.Transparent),
-                                            startY = size.height - fadeHeightPx,
-                                            endY = size.height,
+                            .fillMaxHeight(),
+                    ) {
+                        centerContent(
+                            Modifier
+                                .fillMaxSize()
+                                .padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 10.dp),
+                        )
+
+                        val fadeHeight = 18.dp
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(fadeHeight)
+                                .align(Alignment.BottomCenter)
+                                .background(
+                                    Brush.verticalGradient(
+                                        colors = listOf(
+                                            Color.Transparent,
+                                            palette.baseSurface.copy(alpha = scrimAlpha),
                                         ),
-                                        blendMode = BlendMode.DstIn,
-                                    )
-                                }
-                            }
-                            .padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 10.dp),
-                    )
+                                    ),
+                                ),
+                        )
+                    }
 
                     VerticalEdgeTicker(
                         tickerText = tickerText,
@@ -117,12 +136,26 @@ fun LauncherShell(
                     )
                 }
 
+                CategoryStrip(
+                    categories = uiState.settings.categories,
+                    activeCategoryId = activeCategory.id,
+                    focusZone = uiState.focusZone,
+                    sidebarsOpen = uiState.sidebarsOpen,
+                    onSelectCategory = { categoryId ->
+                        onEvent(ThumbstickEvent.SelectCategory(categoryId))
+                    },
+                    onEditCategories = {
+                        onEvent(ThumbstickEvent.OpenTool(LauncherTool.CATEGORY_EDITOR))
+                    },
+                )
+
                 ArcDock(
-                    leftAction = uiState.settings.leftDockAction,
-                    rightAction = uiState.settings.rightDockAction,
+                    leftAction = activeCategory.leftDockOverride ?: uiState.settings.leftDockAction,
+                    rightAction = activeCategory.rightDockOverride ?: uiState.settings.rightDockAction,
                     onEvent = onEvent,
                     onLeftDockClick = onLeftDockClick,
                     onRightDockClick = onRightDockClick,
+                    isCharging = uiState.deviceStatus.isCharging,
                 )
             }
         }

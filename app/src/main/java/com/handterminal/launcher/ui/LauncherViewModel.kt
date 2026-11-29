@@ -3,6 +3,7 @@ package com.handterminal.launcher.ui
 import android.app.Application
 import android.content.Intent
 import android.provider.MediaStore
+import android.widget.Toast
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -19,31 +20,47 @@ import com.handterminal.launcher.data.system.QuickToggleController
 import com.handterminal.launcher.data.system.TerminalAccessibilityService
 import com.handterminal.launcher.data.telemetry.DeviceStatusMonitor
 import com.handterminal.launcher.data.weather.WeatherRepository
+import com.handterminal.launcher.domain.CategoryWorkspaceResolver
 import com.handterminal.launcher.domain.ThumbstickReducer
 import com.handterminal.launcher.domain.model.AppEntry
 import com.handterminal.launcher.domain.model.AppShortcutItem
 import com.handterminal.launcher.domain.model.ControlsState
+import com.handterminal.launcher.domain.model.DefaultCategories
 import com.handterminal.launcher.domain.model.DeviceStatus
 import com.handterminal.launcher.domain.model.DockAction
+import com.handterminal.launcher.domain.model.FocusTimerState
 import com.handterminal.launcher.domain.model.FocusZone
 import com.handterminal.launcher.domain.model.IconMode
+import com.handterminal.launcher.domain.model.LauncherCategory
 import com.handterminal.launcher.domain.model.LauncherSettings
+import com.handterminal.launcher.domain.model.LauncherTool
 import com.handterminal.launcher.domain.model.LauncherUiState
 import com.handterminal.launcher.domain.model.MediaState
 import com.handterminal.launcher.domain.model.NotificationFilter
 import com.handterminal.launcher.domain.model.NotificationItem
+import com.handterminal.launcher.domain.model.RailItem
 import com.handterminal.launcher.domain.model.ScreenView
 import com.handterminal.launcher.domain.model.TerminalThemeId
 import com.handterminal.launcher.domain.model.ThumbstickDirection
 import com.handterminal.launcher.domain.model.ThumbstickEffect
 import com.handterminal.launcher.domain.model.ThumbstickEvent
+import com.handterminal.launcher.domain.model.WebBookmark
 import com.handterminal.launcher.domain.model.WeatherSnapshot
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -90,6 +107,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     private val _isForeground = MutableStateFlow(true)
     val isForeground: StateFlow<Boolean> = _isForeground.asStateFlow()
 
+    private val _focusTimer = MutableStateFlow(FocusTimerState())
+    private var focusTimerJob: Job? = null
+
     private val systemFlow = combine(
         deviceStatusMonitor.deviceStatus,
         NotificationBridge.notifications,
@@ -113,21 +133,60 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         ConfigBundle(settings, apps, notifOk, locOk, a11yOk)
     }
 
+    private var lastApps: List<AppEntry>? = null
+    private var lastHidden: Set<String>? = null
+    private var lastQuery: String? = null
+    private var cachedFilteredApps: List<AppEntry> = emptyList()
+    private var prewarmedIcons = false
+
+    private fun getFilteredApps(
+        apps: List<AppEntry>,
+        hiddenPackages: Set<String>,
+        query: String,
+    ): List<AppEntry> {
+        if (apps === lastApps && hiddenPackages == lastHidden && query == lastQuery) {
+            return cachedFilteredApps
+        }
+        val result = AppRepository.filterApps(
+            apps = apps,
+            hiddenPackages = hiddenPackages,
+            query = query,
+        )
+        lastApps = apps
+        lastHidden = hiddenPackages
+        lastQuery = query
+        cachedFilteredApps = result
+        return result
+    }
+
     /** Single immutable UI state collected by [MainActivity] with lifecycle awareness. */
     val uiState: StateFlow<LauncherUiState> = combine(
         navState,
         systemFlow,
         permissionAndConfigFlow,
-    ) { nav, sys, cfg ->
-        val filtered = AppRepository.filterApps(
+        _focusTimer,
+    ) { nav, sys, cfg, timer ->
+        val filtered = getFilteredApps(
             apps = cfg.apps,
             hiddenPackages = cfg.settings.hiddenPackages,
             query = nav.drawerSearchQuery,
         )
-        val clampedDrawerIdx = if (filtered.isEmpty()) {
+        val workspace = CategoryWorkspaceResolver.resolve(
+            activeCategoryId = nav.activeCategoryId,
+            settings = cfg.settings,
+            apps = cfg.apps,
+            notifications = sys.notifications,
+        )
+        val drawerPool = if (nav.activeToolOverlay == LauncherTool.ALL_APPS) filtered else workspace.categoryApps
+        val clampedDrawerIdx = if (drawerPool.isEmpty()) {
             0
         } else {
-            nav.drawerFocusIdx.coerceIn(0, filtered.lastIndex)
+            nav.drawerFocusIdx.coerceIn(0, drawerPool.lastIndex)
+        }
+        val clampedRailIdx = if (workspace.resolvedRailItems.isEmpty()) {
+            0
+        } else {
+            nav.railFocusIdx.coerceIn(0, workspace.resolvedRailItems.lastIndex)
         }
         val filteredNotifs = when (nav.notificationFilter) {
             NotificationFilter.ALL -> sys.notifications
@@ -140,10 +199,15 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             nav.notificationFocusIdx.coerceIn(0, filteredNotifs.lastIndex)
         }
         nav.copy(
+            activeCategoryId = workspace.activeCategory.id,
+            railFocusIdx = clampedRailIdx,
             drawerFocusIdx = clampedDrawerIdx,
             apps = cfg.apps,
             filteredApps = filtered,
+            categoryApps = workspace.categoryApps,
+            resolvedRailItems = workspace.resolvedRailItems,
             notifications = sys.notifications,
+            categoryNotifications = workspace.categoryNotifications,
             notificationFocusIdx = clampedNotifIdx,
             notificationAccessGranted = cfg.notifOk,
             controls = sys.controls,
@@ -153,11 +217,12 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             homeMapBackdrop = cfg.settings.homeMapBackdrop,
             locationPermissionGranted = cfg.locOk,
             accessibilityEnabled = cfg.a11yOk,
+            focusTimer = timer,
             settings = cfg.settings,
         )
     }.stateIn(
         scope = viewModelScope,
-        started = SharingStarted.Eagerly,
+        started = SharingStarted.WhileSubscribed(5_000L),
         initialValue = LauncherUiState(),
     )
 
@@ -169,6 +234,37 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         }
         viewModelScope.launch(Dispatchers.Default) {
             _installedIconPacks.value = IconPackParser.discoverIconPacks(appContext.packageManager)
+        }
+        viewModelScope.launch(Dispatchers.Default) {
+            appRepository.apps.collect { appList ->
+                if (appList.isNotEmpty() && !prewarmedIcons) {
+                    prewarmedIcons = true
+                    iconProcessor.prewarmIcons(appList, settingsStore.settings.first())
+                }
+            }
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            MapStyleConfig.ensureInitialized(appContext)
+        }
+        observeNavLocationStream()
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private fun observeNavLocationStream() {
+        viewModelScope.launch {
+            combine(
+                _isForeground,
+                navState.map { it.activeCategoryId == DefaultCategories.NAV_ID }.distinctUntilChanged(),
+                locationGranted,
+            ) { foreground, onNav, hasPermission ->
+                foreground && onNav && hasPermission
+            }.distinctUntilChanged()
+                .flatMapLatest { active ->
+                    if (active) locationProvider.observeLocationUpdates() else emptyFlow()
+                }
+                .collect { fix ->
+                    _locationFix.value = fix
+                }
         }
     }
 
@@ -188,6 +284,11 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         _isForeground.value = false
         deviceStatusMonitor.stop()
         quickToggleController.stop()
+    }
+
+    /** Releases icon and bitmap caches when the OS signals memory trim thresholds. */
+    fun onTrimMemory(level: Int) {
+        iconProcessor.trimMemory(level)
     }
 
     /** Re-samples optional permission flags after returning from system settings or runtime dialogs. */
@@ -211,6 +312,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         navState.update {
             it.copy(
                 activeScreen = nextState.activeScreen,
+                activeCategoryId = nextState.activeCategoryId,
+                activeToolOverlay = nextState.activeToolOverlay,
                 railFocusIdx = nextState.railFocusIdx,
                 focusZone = nextState.focusZone,
                 sidebarsOpen = nextState.sidebarsOpen,
@@ -219,13 +322,20 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 notificationFilter = nextState.notificationFilter,
                 controlsFocusIdx = nextState.controlsFocusIdx,
                 deviceStatus = it.deviceStatus.copy(expanded = nextState.deviceStatus.expanded),
-                mapZoomLevel = nextState.mapZoomLevel,
                 mapGridEnabled = nextState.mapGridEnabled,
+                windLayerEnabled = nextState.windLayerEnabled,
+                weatherDrawerOpen = nextState.weatherDrawerOpen,
             )
         }
         effects.forEach(::handleEffect)
-        if (nextState.activeScreen == ScreenView.MAP && _locationFix.value == null) {
-            onRecenterMap()
+        if (nextState.activeCategoryId == DefaultCategories.NAV_ID) {
+            if (_locationFix.value == null) {
+                onRecenterMap()
+            }
+            val currentWeather = weatherRepository.weather.value
+            if (currentWeather == null || currentWeather.isStale) {
+                onRefreshWeather(force = false)
+            }
         }
     }
 
@@ -303,31 +413,153 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun onLeftDockClick() {
-        executeDockAction(uiState.value.settings.leftDockAction, defaultKind = "PHONE")
+        val current = uiState.value
+        val activeCategory = current.settings.categories.firstOrNull { it.id == current.activeCategoryId }
+        executeDockAction(activeCategory?.leftDockOverride ?: current.settings.leftDockAction, defaultKind = "PHONE")
     }
 
     fun onRightDockClick() {
-        executeDockAction(uiState.value.settings.rightDockAction, defaultKind = "CAMERA")
+        val current = uiState.value
+        val activeCategory = current.settings.categories.firstOrNull { it.id == current.activeCategoryId }
+        executeDockAction(activeCategory?.rightDockOverride ?: current.settings.rightDockAction, defaultKind = "CAMERA")
     }
 
     fun onToggleWeatherTicker() {
-        val target = if (uiState.value.activeScreen == ScreenView.WEATHER) {
-            ScreenView.HOME
+        val current = uiState.value
+        if (current.activeCategoryId == DefaultCategories.NAV_ID && current.weatherDrawerOpen) {
+            navState.update { it.copy(weatherDrawerOpen = false) }
+            dispatch(ThumbstickEvent.SelectCategory(DefaultCategories.HOME_ID))
         } else {
-            ScreenView.WEATHER
+            navState.update { it.copy(weatherDrawerOpen = true) }
+            dispatch(ThumbstickEvent.SelectCategory(DefaultCategories.NAV_ID))
         }
-        dispatch(ThumbstickEvent.SelectScreen(target))
     }
 
     fun onSwipeUpOpenDrawer() {
-        dispatch(ThumbstickEvent.SelectScreen(ScreenView.DRAWER))
-        navState.update { it.copy(focusZone = FocusZone.CONTENT) }
+        dispatch(ThumbstickEvent.OpenTool(LauncherTool.ALL_APPS))
         _requestSearchFocus.value = true
     }
 
-    fun onSwipeDownNotifications() {
-        if (!TerminalAccessibilityService.expandNotifications()) {
-            dispatch(ThumbstickEvent.SelectScreen(ScreenView.NOTIFICATIONS))
+    fun onOpenNotificationsTool() {
+        dispatch(ThumbstickEvent.OpenTool(LauncherTool.NOTIFICATIONS))
+    }
+
+    fun onOpenAllAppsTool() {
+        dispatch(ThumbstickEvent.OpenTool(LauncherTool.ALL_APPS))
+        _requestSearchFocus.value = true
+    }
+
+    fun onOpenCategoryEditorTool() {
+        dispatch(ThumbstickEvent.OpenTool(LauncherTool.CATEGORY_EDITOR))
+    }
+
+    fun onActivateRailItem(item: RailItem) {
+        dispatch(ThumbstickEvent.ActivateRailItem(item))
+    }
+
+    fun onSaveCategories(categories: List<LauncherCategory>) {
+        val normalized = categories.map { cat ->
+            if (cat.id == DefaultCategories.HOME_ID) cat.copy(visible = true) else cat
+        }
+        viewModelScope.launch { settingsStore.saveCategories(normalized) }
+    }
+
+    fun onSetAppCategories(packageName: String, categoryIds: Set<String>) {
+        viewModelScope.launch { settingsStore.setAppCategories(packageName, categoryIds) }
+    }
+
+    fun onUpdateScratchpad(text: String) {
+        viewModelScope.launch { settingsStore.setScratchpadText(text) }
+    }
+
+    fun onAddBookmark(label: String, url: String) {
+        val trimmedLabel = label.trim()
+        val trimmedUrl = url.trim()
+        if (trimmedLabel.isBlank() || trimmedUrl.isBlank()) return
+        val normalizedUrl = if ("://" in trimmedUrl) trimmedUrl else "https://$trimmedUrl"
+        val current = uiState.value.settings.webBookmarks
+        val updated = current + WebBookmark(
+            id = "bm_${System.currentTimeMillis()}",
+            label = trimmedLabel,
+            url = normalizedUrl,
+        )
+        viewModelScope.launch { settingsStore.saveWebBookmarks(updated) }
+    }
+
+    fun onRemoveBookmark(id: String) {
+        val updated = uiState.value.settings.webBookmarks.filterNot { it.id == id }
+        viewModelScope.launch { settingsStore.saveWebBookmarks(updated) }
+    }
+
+    fun onOpenWebQuery(queryOrUrl: String) {
+        val trimmed = queryOrUrl.trim()
+        if (trimmed.isBlank()) return
+        val uri = when {
+            "://" in trimmed -> trimmed
+            '.' in trimmed && ' ' !in trimmed -> "https://$trimmed"
+            else -> "https://www.google.com/search?q=${android.net.Uri.encode(trimmed)}"
+        }
+        appRepository.runCustomIntent(uri)
+    }
+
+    fun onToggleFocusTimer() {
+        val next = CategoryWorkspaceResolver.toggleTimer(_focusTimer.value)
+        _focusTimer.value = next
+        if (next.isRunning) {
+            startFocusTicker()
+        } else {
+            focusTimerJob?.cancel()
+            focusTimerJob = null
+        }
+    }
+
+    fun onResetFocusTimer() {
+        focusTimerJob?.cancel()
+        focusTimerJob = null
+        _focusTimer.value = CategoryWorkspaceResolver.resetTimer(_focusTimer.value)
+    }
+
+    fun onSetFocusTimerMinutes(minutes: Int) {
+        focusTimerJob?.cancel()
+        focusTimerJob = null
+        _focusTimer.value = CategoryWorkspaceResolver.setTimerMinutes(minutes)
+    }
+
+    fun onToggleDndManual() {
+        navState.update { it.copy(dndManagedByCategory = false) }
+        quickToggleController.toggleDnd()
+    }
+
+    private fun startFocusTicker() {
+        focusTimerJob?.cancel()
+        focusTimerJob = viewModelScope.launch {
+            while (isActive && _focusTimer.value.isRunning) {
+                delay(1_000L)
+                val next = CategoryWorkspaceResolver.tickTimer(_focusTimer.value)
+                _focusTimer.value = next
+                if (!next.isRunning) break
+            }
+        }
+    }
+
+    private fun syncCategoryAutoDnd(categoryId: String) {
+        val current = uiState.value
+        val target = current.settings.categories.firstOrNull { it.id == categoryId } ?: return
+        val transition = CategoryWorkspaceResolver.onCategoryChanged(
+            targetCategory = target,
+            currentDndEnabled = current.controls.dndEnabled,
+            dndPermissionMissing = current.controls.dndPermissionMissing,
+            dndManagedByCategory = current.dndManagedByCategory,
+            dndPreCategoryEnabled = current.dndPreCategoryEnabled,
+        )
+        navState.update {
+            it.copy(
+                dndManagedByCategory = transition.dndManagedByCategory,
+                dndPreCategoryEnabled = transition.dndPreCategoryEnabled,
+            )
+        }
+        if (transition.shouldToggleSystemDnd) {
+            quickToggleController.toggleDnd()
         }
     }
 
@@ -354,7 +586,31 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun onOpenNotification(item: NotificationItem) {
-        NotificationBridge.openNotification(item.key)
+        val opened = NotificationBridge.openNotification(
+            key = item.key,
+            context = appContext,
+            packageName = item.packageName,
+        )
+        if (!opened) {
+            val launchIntent = appContext.packageManager.getLaunchIntentForPackage(item.packageName)
+            if (launchIntent != null) {
+                launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                runCatching { appContext.startActivity(launchIntent) }
+            }
+        }
+        if (item.autoCancel) {
+            onDismissNotification(item.key)
+        }
+    }
+
+    fun onReplyNotification(key: String, message: String): Boolean {
+        val trimmed = message.trim()
+        if (trimmed.isEmpty()) return false
+        val sent = NotificationBridge.sendReply(appContext, key, trimmed)
+        if (!sent) {
+            Toast.makeText(appContext, "Reply could not be sent", Toast.LENGTH_SHORT).show()
+        }
+        return sent
     }
 
     fun onMediaPrevious() = NotificationBridge.mediaPrevious()
@@ -376,10 +632,19 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    fun onMapZoomStep(delta: Float) {
-        navState.update {
-            it.copy(mapZoomLevel = (it.mapZoomLevel + delta).coerceIn(0.7f, 2.4f))
+    fun onResetManualCity() {
+        viewModelScope.launch {
+            settingsStore.setManualWeatherCity("")
+            refreshLocationAndWeather(forceWeather = true, cityOverride = "")
         }
+    }
+
+    fun onToggleWindLayer() {
+        navState.update { it.copy(windLayerEnabled = !it.windLayerEnabled) }
+    }
+
+    fun onToggleWeatherDrawer(open: Boolean? = null) {
+        navState.update { it.copy(weatherDrawerOpen = open ?: !it.weatherDrawerOpen) }
     }
 
     fun onToggleMapGrid() {
@@ -489,15 +754,27 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             ThumbstickEffect.OpenInternetPanel -> quickToggleController.openInternetPanel()
             ThumbstickEffect.OpenBluetoothPanel -> quickToggleController.openBluetoothPanel()
             ThumbstickEffect.ToggleFlashlight -> quickToggleController.toggleFlashlight()
-            ThumbstickEffect.ToggleDnd -> quickToggleController.toggleDnd()
+            ThumbstickEffect.ToggleDnd -> onToggleDndManual()
             ThumbstickEffect.CycleSoundMode -> quickToggleController.cycleSoundMode()
             ThumbstickEffect.ToggleAutoRotate -> quickToggleController.toggleAutoRotate()
+            is ThumbstickEffect.LaunchShortcut ->
+                appRepository.launchShortcut(AppShortcutItem(effect.shortcutId, effect.packageName, ""))
+            is ThumbstickEffect.RunIntent ->
+                appRepository.runCustomIntent(effect.uriOrAction, effect.packageName)
+            is ThumbstickEffect.OpenTool -> {
+                if (effect.tool == LauncherTool.ALL_APPS) {
+                    _requestSearchFocus.value = true
+                }
+            }
+            is ThumbstickEffect.CategoryChanged -> syncCategoryAutoDnd(effect.categoryId)
         }
     }
 
     private fun executeDockAction(action: DockAction, defaultKind: String) {
         when (action) {
             is DockAction.OpenScreen -> dispatch(ThumbstickEvent.SelectScreen(action.screen))
+            is DockAction.OpenTool -> dispatch(ThumbstickEvent.OpenTool(action.tool))
+            is DockAction.OpenCategory -> dispatch(ThumbstickEvent.SelectCategory(action.categoryId))
             is DockAction.LaunchApp -> {
                 if (action.packageName.isNotBlank()) {
                     appRepository.launchApp(

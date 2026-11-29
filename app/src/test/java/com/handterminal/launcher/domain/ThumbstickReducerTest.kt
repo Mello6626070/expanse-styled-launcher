@@ -2,13 +2,15 @@ package com.handterminal.launcher.domain
 
 import com.handterminal.launcher.domain.model.AppEntry
 import com.handterminal.launcher.domain.model.ControlsState
+import com.handterminal.launcher.domain.model.DefaultCategories
 import com.handterminal.launcher.domain.model.DeviceStatus
 import com.handterminal.launcher.domain.model.FocusZone
+import com.handterminal.launcher.domain.model.LauncherTool
 import com.handterminal.launcher.domain.model.LauncherUiState
 import com.handterminal.launcher.domain.model.MediaState
 import com.handterminal.launcher.domain.model.NotificationFilter
 import com.handterminal.launcher.domain.model.NotificationItem
-import com.handterminal.launcher.domain.model.ScreenView
+import com.handterminal.launcher.domain.model.RailItem
 import com.handterminal.launcher.domain.model.ThumbstickDirection
 import com.handterminal.launcher.domain.model.ThumbstickEffect
 import com.handterminal.launcher.domain.model.ThumbstickEvent
@@ -56,54 +58,76 @@ class ThumbstickReducerTest {
     )
 
     @Test
-    fun railUpAndDownWrapAcrossAllSixScreensAndUpdateActiveScreenImmediately() {
-        var state = LauncherUiState()
+    fun railNavigatesDynamicItemsDropsToCategoryStripAndActivatesRailItems() {
+        val railItems = listOf(
+            RailItem.OpenTool(LauncherTool.ALL_APPS, "APPS"),
+            RailItem.LaunchApp("com.example.chat", "Main", "Chat"),
+            RailItem.RunIntent("SCRIPT", "termux://run", "com.termux"),
+        )
+        var state = LauncherUiState(
+            activeCategoryId = DefaultCategories.HOME_ID,
+            resolvedRailItems = railItems,
+            railFocusIdx = 0,
+            focusZone = FocusZone.RAIL,
+        )
 
-        val (down1, effects1) = ThumbstickReducer.reduce(state, ThumbstickEvent.Move(ThumbstickDirection.DOWN))
-        assertEquals(1, down1.railFocusIdx)
-        assertEquals(ScreenView.MAP, down1.activeScreen)
-        assertTrue(effects1.contains(ThumbstickEffect.HapticDetent))
+        val (upWrapped, _) = ThumbstickReducer.reduce(state, ThumbstickEvent.Move(ThumbstickDirection.UP))
+        assertEquals(2, upWrapped.railFocusIdx)
+        assertEquals(FocusZone.RAIL, upWrapped.focusZone)
 
-        state = down1.copy(railFocusIdx = 5, activeScreen = ScreenView.CONTROLS)
-        val (wrappedDown, _) = ThumbstickReducer.reduce(state, ThumbstickEvent.Move(ThumbstickDirection.DOWN))
-        assertEquals(0, wrappedDown.railFocusIdx)
-        assertEquals(ScreenView.HOME, wrappedDown.activeScreen)
+        val (downToStrip, _) = ThumbstickReducer.reduce(upWrapped, ThumbstickEvent.Move(ThumbstickDirection.DOWN))
+        assertEquals(FocusZone.CATEGORY_STRIP, downToStrip.focusZone)
 
-        val (wrappedUp, _) = ThumbstickReducer.reduce(wrappedDown, ThumbstickEvent.Move(ThumbstickDirection.UP))
-        assertEquals(5, wrappedUp.railFocusIdx)
-        assertEquals(ScreenView.CONTROLS, wrappedUp.activeScreen)
+        val (rightCategory, rightCatFx) = ThumbstickReducer.reduce(downToStrip, ThumbstickEvent.Move(ThumbstickDirection.RIGHT))
+        assertEquals(DefaultCategories.COMMS_ID, rightCategory.activeCategoryId)
+        assertEquals(0, rightCategory.railFocusIdx)
+        assertTrue(rightCatFx.contains(ThumbstickEffect.CategoryChanged(DefaultCategories.COMMS_ID)))
+
+        val (leftCategory, _) = ThumbstickReducer.reduce(rightCategory, ThumbstickEvent.Move(ThumbstickDirection.LEFT))
+        assertEquals(DefaultCategories.HOME_ID, leftCategory.activeCategoryId)
+
+        val (toolTapState, toolTapFx) = ThumbstickReducer.reduce(state, ThumbstickEvent.Tap)
+        assertEquals(LauncherTool.ALL_APPS, toolTapState.activeToolOverlay)
+        assertEquals(FocusZone.CONTENT, toolTapState.focusZone)
+        assertTrue(toolTapFx.contains(ThumbstickEffect.OpenTool(LauncherTool.ALL_APPS)))
+
+        val (_, appTapFx) = ThumbstickReducer.reduce(state.copy(railFocusIdx = 1), ThumbstickEvent.Tap)
+        assertTrue(appTapFx.any { it is ThumbstickEffect.LaunchApp && it.app.packageName == "com.example.chat" })
+
+        val (_, intentTapFx) = ThumbstickReducer.reduce(state.copy(railFocusIdx = 2), ThumbstickEvent.Tap)
+        assertTrue(intentTapFx.contains(ThumbstickEffect.RunIntent("termux://run", "com.termux")))
     }
 
     @Test
-    fun railRightAndTapEnterContentWithoutAlteringActiveScreenAndLeftStaysOnRail() {
+    fun railRightEntersContentAndEmptyRailSkipsToCategoryStrip() {
         val base = LauncherUiState(
-            activeScreen = ScreenView.WEATHER,
-            railFocusIdx = 2,
+            activeCategoryId = DefaultCategories.NAV_ID,
+            resolvedRailItems = listOf(RailItem.OpenTool(LauncherTool.WEATHER_DRAWER, "ATMOS")),
+            railFocusIdx = 0,
             focusZone = FocusZone.RAIL,
         )
 
         val (leftState, leftEffects) = ThumbstickReducer.reduce(base, ThumbstickEvent.Move(ThumbstickDirection.LEFT))
         assertEquals(FocusZone.RAIL, leftState.focusZone)
-        assertEquals(ScreenView.WEATHER, leftState.activeScreen)
         assertTrue(leftEffects.isEmpty())
 
         val (rightState, rightEffects) = ThumbstickReducer.reduce(base, ThumbstickEvent.Move(ThumbstickDirection.RIGHT))
         assertEquals(FocusZone.CONTENT, rightState.focusZone)
-        assertEquals(ScreenView.WEATHER, rightState.activeScreen)
         assertTrue(rightEffects.contains(ThumbstickEffect.HapticDetent))
 
-        val (tapState, tapEffects) = ThumbstickReducer.reduce(base, ThumbstickEvent.Tap)
-        assertEquals(FocusZone.CONTENT, tapState.focusZone)
-        assertEquals(ScreenView.WEATHER, tapState.activeScreen)
-        assertTrue(tapEffects.contains(ThumbstickEffect.HapticDetent))
+        val emptyRail = base.copy(resolvedRailItems = emptyList(), focusZone = FocusZone.CONTENT)
+        val (returned, _) = ThumbstickReducer.reduce(emptyRail, ThumbstickEvent.Back)
+        assertEquals(FocusZone.CATEGORY_STRIP, returned.focusZone)
     }
 
     @Test
     fun drawerNavigationMovesInFourColumnGridBoundedByFilteredApps() {
         val apps = sampleApps(10)
         var state = LauncherUiState(
-            activeScreen = ScreenView.DRAWER,
-            railFocusIdx = 3,
+            activeCategoryId = DefaultCategories.HOME_ID,
+            activeToolOverlay = LauncherTool.ALL_APPS,
+            resolvedRailItems = listOf(RailItem.OpenTool(LauncherTool.ALL_APPS, "APPS")),
+            railFocusIdx = 0,
             focusZone = FocusZone.CONTENT,
             drawerFocusIdx = 0,
             apps = apps,
@@ -143,8 +167,14 @@ class ThumbstickReducerTest {
     fun drawerLeftFromColumnZeroOrEmptyListReturnsToRailAndTapLaunchesApp() {
         val apps = sampleApps(6)
         val col0State = LauncherUiState(
-            activeScreen = ScreenView.DRAWER,
-            railFocusIdx = 3,
+            activeCategoryId = DefaultCategories.HOME_ID,
+            activeToolOverlay = LauncherTool.ALL_APPS,
+            resolvedRailItems = listOf(
+                RailItem.OpenTool(LauncherTool.ALL_APPS, "APPS"),
+                RailItem.OpenTool(LauncherTool.CONTROLS, "CTRL"),
+                RailItem.OpenTool(LauncherTool.SETTINGS, "SET"),
+            ),
+            railFocusIdx = 2,
             focusZone = FocusZone.CONTENT,
             sidebarsOpen = false,
             drawerFocusIdx = 4,
@@ -153,13 +183,13 @@ class ThumbstickReducerTest {
 
         val (backFromCol0, _) = ThumbstickReducer.reduce(col0State, ThumbstickEvent.Move(ThumbstickDirection.LEFT))
         assertEquals(FocusZone.RAIL, backFromCol0.focusZone)
-        assertEquals(3, backFromCol0.railFocusIdx)
+        assertEquals(2, backFromCol0.railFocusIdx)
         assertTrue(backFromCol0.sidebarsOpen)
 
         val emptyState = col0State.copy(drawerFocusIdx = 0, filteredApps = emptyList())
         val (backFromEmpty, _) = ThumbstickReducer.reduce(emptyState, ThumbstickEvent.Move(ThumbstickDirection.LEFT))
         assertEquals(FocusZone.RAIL, backFromEmpty.focusZone)
-        assertEquals(3, backFromEmpty.railFocusIdx)
+        assertEquals(2, backFromEmpty.railFocusIdx)
         assertTrue(backFromEmpty.sidebarsOpen)
 
         val launchState = col0State.copy(drawerFocusIdx = 5)
@@ -171,8 +201,10 @@ class ThumbstickReducerTest {
     fun notificationsSteppingFilteringRailReturnAndTapDismiss() {
         val items = sampleNotifications()
         var state = LauncherUiState(
-            activeScreen = ScreenView.NOTIFICATIONS,
-            railFocusIdx = 4,
+            activeCategoryId = DefaultCategories.HOME_ID,
+            activeToolOverlay = LauncherTool.NOTIFICATIONS,
+            resolvedRailItems = List(4) { RailItem.OpenTool(LauncherTool.ALL_APPS, "ITEM $it") },
+            railFocusIdx = 3,
             focusZone = FocusZone.CONTENT,
             sidebarsOpen = false,
             notifications = items,
@@ -203,15 +235,17 @@ class ThumbstickReducerTest {
 
         val (backToRail, _) = ThumbstickReducer.reduce(state, ThumbstickEvent.Move(ThumbstickDirection.LEFT))
         assertEquals(FocusZone.RAIL, backToRail.focusZone)
-        assertEquals(4, backToRail.railFocusIdx)
+        assertEquals(3, backToRail.railFocusIdx)
         assertTrue(backToRail.sidebarsOpen)
     }
 
     @Test
     fun controlsNavigationSlidersRailReturnAndAllEightTapEffects() {
         var state = LauncherUiState(
-            activeScreen = ScreenView.CONTROLS,
-            railFocusIdx = 5,
+            activeCategoryId = DefaultCategories.SYSTEM_ID,
+            activeToolOverlay = LauncherTool.CONTROLS,
+            resolvedRailItems = List(5) { RailItem.OpenTool(LauncherTool.CONTROLS, "ITEM $it") },
+            railFocusIdx = 4,
             focusZone = FocusZone.CONTENT,
             sidebarsOpen = false,
             controlsFocusIdx = 0,
@@ -232,15 +266,15 @@ class ThumbstickReducerTest {
 
         val (volLeftAtZero, _) = ThumbstickReducer.reduce(volDown, ThumbstickEvent.Move(ThumbstickDirection.LEFT))
         assertEquals(FocusZone.RAIL, volLeftAtZero.focusZone)
-        assertEquals(5, volLeftAtZero.railFocusIdx)
+        assertEquals(4, volLeftAtZero.railFocusIdx)
         assertTrue(volLeftAtZero.sidebarsOpen)
 
-        // Left from rows 2..7 returns immediately to RAIL (railFocusIdx = 5)
+        // Left from rows 2..7 returns immediately to RAIL (railFocusIdx = 4)
         for (row in 2..7) {
             val rowState = state.copy(controlsFocusIdx = row, focusZone = FocusZone.CONTENT, sidebarsOpen = false)
             val (returned, _) = ThumbstickReducer.reduce(rowState, ThumbstickEvent.Move(ThumbstickDirection.LEFT))
             assertEquals("Row $row should return to RAIL", FocusZone.RAIL, returned.focusZone)
-            assertEquals(5, returned.railFocusIdx)
+            assertEquals(4, returned.railFocusIdx)
             assertTrue(returned.sidebarsOpen)
         }
 
@@ -273,7 +307,8 @@ class ThumbstickReducerTest {
     @Test
     fun homeContentRoutesMediaControlsWhenPresentOrTogglesDeviceCardWhenAbsent() {
         val withMedia = LauncherUiState(
-            activeScreen = ScreenView.HOME,
+            activeCategoryId = DefaultCategories.HOME_ID,
+            resolvedRailItems = listOf(RailItem.OpenTool(LauncherTool.ALL_APPS, "APPS")),
             railFocusIdx = 0,
             focusZone = FocusZone.CONTENT,
             sidebarsOpen = false,
@@ -301,70 +336,61 @@ class ThumbstickReducerTest {
     }
 
     @Test
-    fun mapContentAdjustsZoomWithinBoundsTogglesGridAndRecenters() {
-        var state = LauncherUiState(
-            activeScreen = ScreenView.MAP,
+    fun navContentTogglesWeatherDrawerAndRoutesTapAndBack() {
+        val state = LauncherUiState(
+            activeCategoryId = DefaultCategories.NAV_ID,
+            resolvedRailItems = listOf(
+                RailItem.OpenTool(LauncherTool.WEATHER_DRAWER, "ATMOS"),
+                RailItem.LaunchApp("com.maps", label = "Maps"),
+            ),
             railFocusIdx = 1,
             focusZone = FocusZone.CONTENT,
             sidebarsOpen = false,
-            mapZoomLevel = 1.0f,
-            mapGridEnabled = false,
+            weatherDrawerOpen = false,
         )
 
-        repeat(20) {
-            state = ThumbstickReducer.reduce(state, ThumbstickEvent.Move(ThumbstickDirection.UP)).first
-        }
-        assertTrue(state.mapZoomLevel <= 2.4f)
-        assertEquals(2.4f, state.mapZoomLevel, 0.001f)
+        val (upState, upFx) = ThumbstickReducer.reduce(state, ThumbstickEvent.Move(ThumbstickDirection.UP))
+        assertEquals(state, upState)
+        assertTrue(upFx.isEmpty())
 
-        repeat(20) {
-            state = ThumbstickReducer.reduce(state, ThumbstickEvent.Move(ThumbstickDirection.DOWN)).first
-        }
-        assertTrue(state.mapZoomLevel >= 0.7f)
-        assertEquals(0.7f, state.mapZoomLevel, 0.001f)
+        val (downState, downFx) = ThumbstickReducer.reduce(state, ThumbstickEvent.Move(ThumbstickDirection.DOWN))
+        assertEquals(state, downState)
+        assertTrue(downFx.isEmpty())
 
-        val (gridOn, _) = ThumbstickReducer.reduce(state, ThumbstickEvent.Move(ThumbstickDirection.RIGHT))
-        assertTrue(gridOn.mapGridEnabled)
-
-        val (_, recenterFx) = ThumbstickReducer.reduce(gridOn, ThumbstickEvent.Tap)
+        val (_, recenterFx) = ThumbstickReducer.reduce(state, ThumbstickEvent.Tap)
         assertTrue(recenterFx.contains(ThumbstickEffect.RecenterMap))
 
-        val (backRail, _) = ThumbstickReducer.reduce(gridOn, ThumbstickEvent.Move(ThumbstickDirection.LEFT))
+        // Right opens atmospheric drawer; Tap refreshes weather while open
+        val (drawerOpenState, drawerFx) = ThumbstickReducer.reduce(state, ThumbstickEvent.Move(ThumbstickDirection.RIGHT))
+        assertTrue(drawerOpenState.weatherDrawerOpen)
+        assertTrue(drawerFx.contains(ThumbstickEffect.HapticDetent))
+
+        val (_, refreshFx) = ThumbstickReducer.reduce(drawerOpenState, ThumbstickEvent.Tap)
+        assertTrue(refreshFx.contains(ThumbstickEffect.RefreshWeather))
+
+        // Left closes drawer first without leaving CONTENT, then second Left returns to RAIL
+        val (drawerClosedState, _) = ThumbstickReducer.reduce(drawerOpenState, ThumbstickEvent.Move(ThumbstickDirection.LEFT))
+        assertFalse(drawerClosedState.weatherDrawerOpen)
+        assertEquals(FocusZone.CONTENT, drawerClosedState.focusZone)
+
+        val (backRail, _) = ThumbstickReducer.reduce(drawerClosedState, ThumbstickEvent.Move(ThumbstickDirection.LEFT))
         assertEquals(FocusZone.RAIL, backRail.focusZone)
         assertEquals(1, backRail.railFocusIdx)
         assertTrue(backRail.sidebarsOpen)
-    }
 
-    @Test
-    fun weatherContentEmitsRefreshOnUpDownRightTapAndReturnsToRailOnLeft() {
-        val state = LauncherUiState(
-            activeScreen = ScreenView.WEATHER,
-            railFocusIdx = 2,
-            focusZone = FocusZone.CONTENT,
-            sidebarsOpen = false,
-        )
-
-        listOf(
-            ThumbstickEvent.Move(ThumbstickDirection.UP),
-            ThumbstickEvent.Move(ThumbstickDirection.DOWN),
-            ThumbstickEvent.Move(ThumbstickDirection.RIGHT),
-            ThumbstickEvent.Tap,
-        ).forEach { event ->
-            val (_, fx) = ThumbstickReducer.reduce(state, event)
-            assertTrue("Expected RefreshWeather for $event", fx.contains(ThumbstickEffect.RefreshWeather))
-        }
-
-        val (backRail, _) = ThumbstickReducer.reduce(state, ThumbstickEvent.Move(ThumbstickDirection.LEFT))
-        assertEquals(FocusZone.RAIL, backRail.focusZone)
-        assertEquals(2, backRail.railFocusIdx)
-        assertTrue(backRail.sidebarsOpen)
+        // Back closes drawer before exiting CONTENT
+        val (backClosedDrawer, _) = ThumbstickReducer.reduce(drawerOpenState, ThumbstickEvent.Back)
+        assertFalse(backClosedDrawer.weatherDrawerOpen)
+        assertEquals(FocusZone.CONTENT, backClosedDrawer.focusZone)
     }
 
     @Test
     fun holdTogglesSidebarsFocusLeftRailRevealsSidebarsAndBackStepsOutCleanly() {
         val start = LauncherUiState(
-            activeScreen = ScreenView.DRAWER,
-            railFocusIdx = 3,
+            activeCategoryId = DefaultCategories.COMMS_ID,
+            activeToolOverlay = LauncherTool.ALL_APPS,
+            resolvedRailItems = List(3) { RailItem.OpenTool(LauncherTool.ALL_APPS, "ITEM $it") },
+            railFocusIdx = 2,
             focusZone = FocusZone.CONTENT,
             sidebarsOpen = true,
         )
@@ -377,22 +403,27 @@ class ThumbstickReducerTest {
 
         val (focusedRail, _) = ThumbstickReducer.reduce(hiddenSidebars, ThumbstickEvent.FocusLeftRail)
         assertEquals(FocusZone.RAIL, focusedRail.focusZone)
-        assertEquals(3, focusedRail.railFocusIdx)
+        assertEquals(2, focusedRail.railFocusIdx)
         assertTrue(focusedRail.sidebarsOpen)
 
-        // Back 1: CONTENT -> RAIL (and reveals sidebars)
-        val (backToRail, _) = ThumbstickReducer.reduce(hiddenSidebars, ThumbstickEvent.Back)
+        // Back 1: closes activeToolOverlay first
+        val (backClosedTool, _) = ThumbstickReducer.reduce(hiddenSidebars, ThumbstickEvent.Back)
+        assertEquals(null, backClosedTool.activeToolOverlay)
+        assertEquals(FocusZone.CONTENT, backClosedTool.focusZone)
+
+        // Back 2: CONTENT -> RAIL (and reveals sidebars)
+        val (backToRail, _) = ThumbstickReducer.reduce(backClosedTool, ThumbstickEvent.Back)
         assertEquals(FocusZone.RAIL, backToRail.focusZone)
-        assertEquals(ScreenView.DRAWER, backToRail.activeScreen)
+        assertEquals(DefaultCategories.COMMS_ID, backToRail.activeCategoryId)
         assertTrue(backToRail.sidebarsOpen)
 
-        // Back 2: secondary screen -> HOME
+        // Back 3: secondary category -> HOME
         val (backToHome, _) = ThumbstickReducer.reduce(backToRail, ThumbstickEvent.Back)
-        assertEquals(ScreenView.HOME, backToHome.activeScreen)
+        assertEquals(DefaultCategories.HOME_ID, backToHome.activeCategoryId)
         assertEquals(0, backToHome.railFocusIdx)
         assertEquals(FocusZone.RAIL, backToHome.focusZone)
 
-        // Back 3 at HOME + RAIL: no-op
+        // Back 4 at HOME + RAIL: no-op
         val (backAtHome, backFx) = ThumbstickReducer.reduce(backToHome, ThumbstickEvent.Back)
         assertEquals(backToHome, backAtHome)
         assertTrue(backFx.isEmpty())

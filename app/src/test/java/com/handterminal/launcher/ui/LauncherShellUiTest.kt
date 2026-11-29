@@ -18,12 +18,13 @@ import com.handterminal.launcher.data.map.LocationFix
 import com.handterminal.launcher.domain.model.AppEntry
 import com.handterminal.launcher.domain.model.ControlsState
 import com.handterminal.launcher.domain.model.DailyForecast
+import com.handterminal.launcher.domain.model.DefaultCategories
 import com.handterminal.launcher.domain.model.DeviceStatus
 import com.handterminal.launcher.domain.model.FocusZone
 import com.handterminal.launcher.domain.model.HourlyForecast
 import com.handterminal.launcher.domain.model.LauncherSettings
+import com.handterminal.launcher.domain.model.LauncherTool
 import com.handterminal.launcher.domain.model.LauncherUiState
-import com.handterminal.launcher.domain.model.ScreenView
 import com.handterminal.launcher.domain.model.TerminalThemeId
 import com.handterminal.launcher.domain.model.WeatherSnapshot
 import org.junit.Assert.assertEquals
@@ -55,12 +56,14 @@ class LauncherShellUiTest {
         lowTempC = 17.0,
         conditionLabel = "CLEAR",
         windKmh = 14.0,
+        windDirectionDegrees = 225.0,
+        windGustsKmh = 26.0,
         humidityPercent = 45,
         pressureHpa = 1014,
         uvIndex = 3.5,
         hourly = listOf(
-            HourlyForecast("12:00", 22.0, 0, "CLEAR"),
-            HourlyForecast("13:00", 23.0, 0, "CLEAR"),
+            HourlyForecast("12:00", 22.0, 0, "CLEAR", windKmh = 14.0, windDirectionDegrees = 225.0),
+            HourlyForecast("13:00", 23.0, 0, "CLEAR", windKmh = 16.0, windDirectionDegrees = 230.0),
         ),
         daily = listOf(
             DailyForecast("SAT", 17.0, 25.0, 0, "CLEAR"),
@@ -69,13 +72,14 @@ class LauncherShellUiTest {
     )
 
     @Test
-    fun rendersAllSixScreensAcrossThemesAndSidebarsWithoutBannedCopy() {
+    fun rendersAllFiveScreensAcrossThemesAndSidebarsWithoutBannedCopy() {
         var currentState by mutableStateOf(
             LauncherUiState(
-                activeScreen = ScreenView.HOME,
+                activeCategoryId = DefaultCategories.HOME_ID,
                 sidebarsOpen = true,
                 apps = sampleApps,
                 filteredApps = sampleApps,
+                categoryApps = sampleApps,
                 weather = sampleWeather,
                 deviceStatus = DeviceStatus(
                     modelName = "Pixel 9 Pro",
@@ -94,7 +98,7 @@ class LauncherShellUiTest {
             LauncherShell(
                 uiState = currentState,
                 clockText = "08:25",
-                tickerText = "SAT 28 NOV // 22C CLEAR // 1014 HPA",
+                tickerText = "SAT 28 NOV · 22C CLEAR · 1014 HPA",
                 onEvent = {},
                 onLeftDockClick = {},
                 onRightDockClick = {},
@@ -106,7 +110,7 @@ class LauncherShellUiTest {
                     dateText = "SAT 28 NOV 2026",
                     settingsOpen = settingsOpen,
                     installedIconPacks = listOf(IconPackInfo("com.pack.mono", "Mono Pack")),
-                    locationFix = LocationFix(52.52, 13.41, "ALEXANDERPLATZ // BERLIN"),
+                    locationFix = LocationFix(52.52, 13.41, "ALEXANDERPLATZ, BERLIN"),
                     recenterNonce = 0,
                     requestSearchFocus = false,
                     isWaveformPaused = false,
@@ -117,6 +121,12 @@ class LauncherShellUiTest {
                                 filteredApps = AppRepository.filterApps(sampleApps, emptySet(), query),
                             )
                         },
+                        onToggleWindLayer = {
+                            currentState = currentState.copy(windLayerEnabled = !currentState.windLayerEnabled)
+                        },
+                        onToggleWeatherDrawer = {
+                            currentState = currentState.copy(weatherDrawerOpen = !currentState.weatherDrawerOpen)
+                        },
                         onOpenSettings = { settingsOpen = true },
                         onCloseSettings = { settingsOpen = false },
                     ),
@@ -126,40 +136,69 @@ class LauncherShellUiTest {
         }
 
         // HOME
-        composeRule.onNodeWithText("DEVICE // PIXEL 9 PRO").assertIsDisplayed()
+        composeRule.onNodeWithText("DEVICE · PIXEL 9 PRO").assertIsDisplayed()
         composeRule.onNodeWithText("NOTIFICATIONS").assertIsDisplayed()
         composeRule.onNodeWithTag("left_rail").assertIsDisplayed()
         composeRule.onNodeWithTag("vertical_edge_ticker").assertIsDisplayed()
+        composeRule.onNodeWithTag("category_strip").assertIsDisplayed()
 
-        // Switch through themes and screens, verifying no top-bar model label or banned sci-fi copy
+        // Switch through categories and tool overlays, verifying no top-bar model label or banned sci-fi copy
         val bannedTerms = listOf("HOLOGRAM", "QUANTUM", "EPSTEIN", "NEURAL LINK", "LAUNCHING...")
 
+        currentState = currentState.copy(activeCategoryId = DefaultCategories.MEDIA_ID)
+        composeRule.onNodeWithText("ACTIVE MEDIA").assertIsDisplayed()
+
+        currentState = currentState.copy(activeCategoryId = DefaultCategories.WEB_ID)
+        composeRule.onNodeWithText("WEB SEARCH & LINKS").assertIsDisplayed()
+
+        currentState = currentState.copy(activeCategoryId = DefaultCategories.FILES_ID)
+        composeRule.onNodeWithText("STORAGE").assertIsDisplayed()
+
         currentState = currentState.copy(
-            activeScreen = ScreenView.MAP,
+            activeCategoryId = DefaultCategories.NAV_ID,
             settings = currentState.settings.copy(themeId = TerminalThemeId.CRIMSON),
         )
-        composeRule.onNodeWithText("MAP").assertIsDisplayed()
+        composeRule.onAllNodesWithText("NAV")[0].assertIsDisplayed()
+        composeRule.onNodeWithTag("map_zoom_in").assertDoesNotExist()
+        composeRule.onNodeWithTag("map_zoom_out").assertDoesNotExist()
         composeRule.onNodeWithText("OPEN IN MAPS >").assertIsDisplayed()
+        composeRule.onNodeWithTag("wind_rose_hud").assertIsDisplayed()
+        composeRule.onNodeWithText("225° SW 14").assertIsDisplayed()
+        composeRule.onNodeWithText("G26 KM/H").assertIsDisplayed()
+        composeRule.onNodeWithTag("wind_particle_overlay").assertIsDisplayed()
         composeRule.onNodeWithText("Pixel 9 Pro").assertDoesNotExist()
         composeRule.onNodeWithText("PIXEL 9 PRO").assertDoesNotExist()
 
+        composeRule.onNodeWithTag("nav_wind_toggle").performClick()
+        composeRule.onNodeWithTag("wind_particle_overlay").assertDoesNotExist()
+
         currentState = currentState.copy(
-            activeScreen = ScreenView.WEATHER,
             settings = currentState.settings.copy(themeId = TerminalThemeId.CYAN),
         )
-        composeRule.onNodeWithText("WEATHER").assertIsDisplayed()
-        composeRule.onNodeWithText("CERES BASE").assertIsDisplayed()
+        composeRule.onNodeWithTag("nav_atmos_toggle").performClick()
+        composeRule.onNodeWithTag("nav_weather_drawer").assertIsDisplayed()
+        composeRule.onNodeWithText("ATMOSPHERIC TELEMETRY").assertIsDisplayed()
+        composeRule.onAllNodesWithText("CERES BASE")[0].assertIsDisplayed()
+        composeRule.onAllNodesWithText("CERES BASE")[1].assertIsDisplayed()
+        composeRule.onNodeWithText("5H STRIP").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("5D OUTLOOK").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("MANUAL STATION").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("nav_atmos_toggle").performClick()
+        composeRule.onNodeWithTag("nav_weather_drawer").assertDoesNotExist()
 
-        currentState = currentState.copy(activeScreen = ScreenView.CONTROLS)
+        currentState = currentState.copy(activeToolOverlay = LauncherTool.CONTROLS)
         composeRule.onNodeWithText("CONTROLS").assertIsDisplayed()
-        composeRule.onNodeWithText("FLASHLIGHT").assertIsDisplayed()
+        composeRule.onNodeWithText("FLASHLIGHT").performScrollTo().assertIsDisplayed()
 
-        currentState = currentState.copy(activeScreen = ScreenView.NOTIFICATIONS)
+        currentState = currentState.copy(activeToolOverlay = LauncherTool.NOTIFICATIONS)
         composeRule.onNodeWithText("NOTIFICATIONS").assertIsDisplayed()
         composeRule.onNodeWithText("CLEAR ALL").assertIsDisplayed()
 
+        currentState = currentState.copy(activeToolOverlay = LauncherTool.CATEGORY_EDITOR)
+        composeRule.onNodeWithTag("category_editor_screen").assertIsDisplayed()
+
         currentState = currentState.copy(
-            activeScreen = ScreenView.DRAWER,
+            activeToolOverlay = LauncherTool.ALL_APPS,
             focusZone = FocusZone.CONTENT,
         )
         composeRule.onNodeWithText("APP DRAWER").assertIsDisplayed()
@@ -168,9 +207,10 @@ class LauncherShellUiTest {
         composeRule.onNodeWithText("Terminal").assertIsDisplayed()
         composeRule.onNodeWithText("Alpha").assertDoesNotExist()
 
-        // Collapsed sidebars hide rail and right ticker
+        // Collapsed sidebars hide rail, category strip, and right ticker
         currentState = currentState.copy(sidebarsOpen = false)
         composeRule.onNodeWithTag("left_rail").assertDoesNotExist()
+        composeRule.onNodeWithTag("category_strip").assertDoesNotExist()
         composeRule.onNodeWithTag("vertical_edge_ticker").assertDoesNotExist()
 
         // Settings gear opens SettingsScreen
@@ -188,7 +228,7 @@ class LauncherShellUiTest {
     fun missingOptionalPermissionsShowInlineGrantAccessRowsOnNotificationsAndControls() {
         var state by mutableStateOf(
             LauncherUiState(
-                activeScreen = ScreenView.NOTIFICATIONS,
+                activeToolOverlay = LauncherTool.NOTIFICATIONS,
                 notificationAccessGranted = false,
                 controls = ControlsState(
                     writeSettingsPermissionMissing = true,
@@ -204,7 +244,7 @@ class LauncherShellUiTest {
             LauncherShell(
                 uiState = state,
                 clockText = "08:30",
-                tickerText = "SAT 28 NOV // --C NO DATA // ---- HPA",
+                tickerText = "SAT 28 NOV · --C NO DATA · ---- HPA",
                 onEvent = {},
                 onLeftDockClick = {},
                 onRightDockClick = {},
@@ -232,7 +272,7 @@ class LauncherShellUiTest {
         composeRule.onNodeWithText("[GRANT ACCESS]").assertIsDisplayed().performClick()
         assertTrue(notifGrantClicked)
 
-        state = state.copy(activeScreen = ScreenView.CONTROLS)
+        state = state.copy(activeToolOverlay = LauncherTool.CONTROLS)
         val grantNodes = composeRule.onAllNodesWithText("[GRANT ACCESS]").fetchSemanticsNodes()
         assertEquals(3, grantNodes.size)
         composeRule.onAllNodesWithText("[GRANT ACCESS]")[0].performClick()

@@ -11,6 +11,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,14 +23,21 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -37,6 +45,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
@@ -45,6 +55,7 @@ import com.handterminal.launcher.domain.model.FocusZone
 import com.handterminal.launcher.domain.model.LauncherUiState
 import com.handterminal.launcher.domain.model.MediaState
 import com.handterminal.launcher.domain.model.NotificationItem
+import com.handterminal.launcher.domain.model.ScreenView
 import com.handterminal.launcher.ui.chrome.BracketReadoutRow
 import com.handterminal.launcher.ui.chrome.ChamferCard
 import com.handterminal.launcher.ui.chrome.ChamferShape
@@ -76,10 +87,10 @@ fun HomeScreen(
     onMediaPlayPause: () -> Unit,
     onMediaNext: () -> Unit,
     onSwipeUpOpenDrawer: () -> Unit,
-    onSwipeDownNotifications: () -> Unit,
     onDoubleTapLockScreen: () -> Unit,
     modifier: Modifier = Modifier,
     isWaveformPaused: Boolean = false,
+    onReplyNotification: (String, String) -> Boolean = { _, _ -> true },
 ) {
     val palette = TerminalTheme.palette
     val typography = TerminalTheme.typography
@@ -102,9 +113,6 @@ fun HomeScreen(
                     if (accumulatedY < -swipeThresholdPx) {
                         firedThisGesture = true
                         onSwipeUpOpenDrawer()
-                    } else if (accumulatedY > swipeThresholdPx) {
-                        firedThisGesture = true
-                        onSwipeDownNotifications()
                     }
                 }
                 return Offset.Zero
@@ -115,9 +123,6 @@ fun HomeScreen(
                     if (accumulatedY < -swipeThresholdPx * 0.5f || available.y < -600f) {
                         firedThisGesture = true
                         onSwipeUpOpenDrawer()
-                    } else if (accumulatedY > swipeThresholdPx * 0.5f || available.y > 600f) {
-                        firedThisGesture = true
-                        onSwipeDownNotifications()
                     }
                 }
                 accumulatedY = 0f
@@ -163,6 +168,11 @@ fun HomeScreen(
                     BasicText(
                         text = dateText,
                         style = typography.monoLabel.copy(color = palette.primaryText),
+                        maxLines = 2,
+                        softWrap = true,
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = 8.dp),
                     )
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -172,22 +182,26 @@ fun HomeScreen(
                             BasicText(
                                 text = "[ALM $alarm]",
                                 style = typography.monoValue.copy(color = palette.accent),
+                                maxLines = 1,
+                                softWrap = false,
                             )
                         }
                         BasicText(
                             text = "[${device.networkSummary}]",
                             style = typography.monoLabel,
+                            maxLines = 1,
+                            softWrap = false,
                         )
                     }
                 }
             }
 
-            // Collapsible DEVICE // <MODEL> card
+            // Collapsible DEVICE card
             ChamferCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable(role = Role.Button, onClick = onToggleDeviceCard),
-                title = "DEVICE // $modelHeader",
+                title = "DEVICE · $modelHeader",
                 headerTrailing = {
                     BasicText(
                         text = if (device.expanded) "[-]" else "[+]",
@@ -257,11 +271,14 @@ fun HomeScreen(
                 } else {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         uiState.notifications.take(MAX_HOME_NOTIFICATIONS).forEach { item ->
-                            HomeNotificationSummaryRow(
-                                item = item,
-                                onOpen = { onOpenNotification(item) },
-                                onDismiss = { onDismissNotification(item.key) },
-                            )
+                            key(item.key) {
+                                HomeNotificationSummaryRow(
+                                    item = item,
+                                    onOpen = { onOpenNotification(item) },
+                                    onDismiss = { onDismissNotification(item.key) },
+                                    onReply = { text -> onReplyNotification(item.key, text) },
+                                )
+                            }
                         }
                     }
                 }
@@ -272,13 +289,14 @@ fun HomeScreen(
                 ActiveMediaCard(
                     media = media,
                     focused = contentFocused,
-                    isWaveformPaused = isWaveformPaused,
+                    isWaveformPaused = isWaveformPaused || uiState.activeScreen != ScreenView.HOME,
                     onPrevious = onMediaPrevious,
                     onPlayPause = onMediaPlayPause,
                     onNext = onMediaNext,
                 )
             }
         }
+        Spacer(modifier = Modifier.height(24.dp))
     }
 }
 
@@ -287,47 +305,132 @@ private fun HomeNotificationSummaryRow(
     item: NotificationItem,
     onOpen: () -> Unit,
     onDismiss: () -> Unit,
+    onReply: (String) -> Boolean,
 ) {
     val palette = TerminalTheme.palette
     val typography = TerminalTheme.typography
     val shape = remember { ChamferShape(6.dp) }
+    var isReplying by remember { mutableStateOf(false) }
+    var replyText by remember { mutableStateOf("") }
 
-    Row(
+    Column(
         modifier = Modifier
             .fillMaxWidth()
+            .testTag("home_notif_row_${item.key}")
             .background(palette.baseSurface.copy(alpha = 0.65f), shape)
             .border(1.dp, palette.hairlineBorder, shape)
             .clickable(role = Role.Button, onClick = onOpen)
             .padding(horizontal = 8.dp, vertical = 6.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Column(
-            modifier = Modifier
-                .weight(1f)
-                .padding(end = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(1.dp),
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            BasicText(
-                text = "${item.appLabel.uppercase()} // ${item.title}",
-                style = typography.monoValue.copy(fontSize = 11.sp),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (item.text.isNotBlank()) {
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(end = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(1.dp),
+            ) {
                 BasicText(
-                    text = item.text,
-                    style = typography.monoLabel,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                    text = "${item.appLabel.uppercase()} · ${item.title}",
+                    style = typography.monoValue.copy(fontSize = 11.sp),
+                    maxLines = 2,
+                    softWrap = true,
+                )
+                if (item.text.isNotBlank()) {
+                    BasicText(
+                        text = item.text,
+                        style = typography.monoLabel,
+                        maxLines = 3,
+                        softWrap = true,
+                    )
+                }
+            }
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (item.canReply) {
+                    TerminalChip(
+                        label = if (isReplying) "CLOSE" else "REPLY",
+                        onClick = {
+                            isReplying = !isReplying
+                            replyText = ""
+                        },
+                        modifier = Modifier.testTag("home_notif_reply_${item.key}"),
+                    )
+                }
+                TerminalChip(
+                    label = "CLR",
+                    onClick = onDismiss,
+                    modifier = Modifier.testTag("home_notif_clr_${item.key}"),
                 )
             }
         }
-        TerminalChip(
-            label = "CLR",
-            onClick = onDismiss,
-            modifier = Modifier.testTag("home_notif_clr_${item.key}"),
-        )
+
+        if (isReplying) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(palette.baseSurface, ChamferShape(4.dp))
+                    .border(1.dp, palette.accent, ChamferShape(4.dp))
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                    ) {}
+                    .padding(horizontal = 6.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Box(
+                    modifier = Modifier.weight(1f),
+                    contentAlignment = Alignment.CenterStart,
+                ) {
+                    if (replyText.isEmpty()) {
+                        BasicText(
+                            text = "TYPE REPLY...",
+                            style = typography.monoLabel.copy(color = palette.secondaryText),
+                        )
+                    }
+                    BasicTextField(
+                        value = replyText,
+                        onValueChange = { replyText = it },
+                        singleLine = true,
+                        textStyle = typography.monoValue.copy(color = palette.primaryText),
+                        cursorBrush = SolidColor(palette.accent),
+                        keyboardOptions = KeyboardOptions(
+                            capitalization = KeyboardCapitalization.Sentences,
+                            imeAction = ImeAction.Send,
+                        ),
+                        keyboardActions = KeyboardActions(
+                            onSend = {
+                                if (replyText.isNotBlank() && onReply(replyText.trim())) {
+                                    isReplying = false
+                                    replyText = ""
+                                }
+                            },
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("home_notif_reply_input_${item.key}"),
+                    )
+                }
+                TerminalChip(
+                    label = "SEND",
+                    active = replyText.isNotBlank(),
+                    onClick = {
+                        if (replyText.isNotBlank() && onReply(replyText.trim())) {
+                            isReplying = false
+                            replyText = ""
+                        }
+                    },
+                    modifier = Modifier.testTag("home_notif_reply_send_${item.key}"),
+                )
+            }
+        }
     }
 }
 
@@ -376,15 +479,15 @@ private fun ActiveMediaCard(
         BasicText(
             text = media.title,
             style = typography.cardTitle,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
+            maxLines = 2,
+            softWrap = true,
         )
         if (media.artist.isNotBlank()) {
             BasicText(
                 text = media.artist,
                 style = typography.monoLabel,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+                maxLines = 2,
+                softWrap = true,
             )
         }
 

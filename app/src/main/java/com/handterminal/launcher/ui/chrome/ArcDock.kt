@@ -1,6 +1,12 @@
 package com.handterminal.launcher.ui.chrome
 
 import android.view.HapticFeedbackConstants
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -24,7 +30,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -46,6 +52,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.handterminal.launcher.domain.model.DockAction
@@ -83,21 +90,43 @@ fun classifyThumbstickDirection(
 }
 
 private fun dockActionLabel(action: DockAction): String = when (action) {
-    is DockAction.LaunchApp -> action.label.ifBlank { "APP" }.uppercase()
+    is DockAction.LaunchApp -> {
+        val raw = action.label.ifBlank { "APP" }.trim()
+        when {
+            raw.equals("Phone by Google", ignoreCase = true) -> "PHONE"
+            raw.equals("Camera by Google", ignoreCase = true) -> "CAMERA"
+            raw.equals("Google Camera", ignoreCase = true) -> "CAMERA"
+            raw.equals("Google Chrome", ignoreCase = true) -> "CHROME"
+            raw.equals("Messages by Google", ignoreCase = true) -> "MESSAGES"
+            else -> raw.uppercase()
+        }
+    }
     is DockAction.OpenScreen -> when (action.screen) {
         ScreenView.HOME -> "HOME"
-        ScreenView.MAP -> "MAP"
-        ScreenView.WEATHER -> "WTHR"
+        ScreenView.NAV -> "NAV"
         ScreenView.DRAWER -> "APPS"
-        ScreenView.NOTIFICATIONS -> "NOTE"
+        ScreenView.NOTIFICATIONS -> "ALERTS"
         ScreenView.CONTROLS -> "CTRL"
     }
+    is DockAction.OpenTool -> when (action.tool) {
+        com.handterminal.launcher.domain.model.LauncherTool.ALL_APPS -> "APPS"
+        com.handterminal.launcher.domain.model.LauncherTool.NOTIFICATIONS -> "ALERTS"
+        com.handterminal.launcher.domain.model.LauncherTool.CONTROLS -> "CTRL"
+        com.handterminal.launcher.domain.model.LauncherTool.SETTINGS -> "SET"
+        com.handterminal.launcher.domain.model.LauncherTool.CATEGORY_EDITOR -> "CATS"
+        com.handterminal.launcher.domain.model.LauncherTool.FOCUS_TIMER -> "TIMER"
+        com.handterminal.launcher.domain.model.LauncherTool.SCRATCHPAD -> "NOTE"
+        com.handterminal.launcher.domain.model.LauncherTool.WEB_SEARCH -> "FIND"
+        com.handterminal.launcher.domain.model.LauncherTool.STORAGE_VIEW -> "DISK"
+        com.handterminal.launcher.domain.model.LauncherTool.WEATHER_DRAWER -> "ATMOS"
+    }
+    is DockAction.OpenCategory -> action.categoryId.uppercase()
 }
 
 /**
- * Raised 3-circle curved arc dock with 56dp bottom clearance, two 44dp outer shortcut rings,
- * and a 54dp central 5-way thumbstick ring supporting directional detents, auto-repeat, tap,
- * and 360ms deadzone hold sidebar toggling.
+ * Raised 3-circle curved arc dock positioned in the lower thumb zone (96dp bottom clearance),
+ * with two 58dp outer shortcut rings and a 68dp central 5-way thumbstick ring supporting
+ * directional detents, auto-repeat, tap, and 360ms deadzone hold sidebar toggling.
  */
 @Composable
 fun ArcDock(
@@ -107,18 +136,34 @@ fun ArcDock(
     onLeftDockClick: () -> Unit,
     onRightDockClick: () -> Unit,
     modifier: Modifier = Modifier,
+    isCharging: Boolean = false,
 ) {
     val palette = TerminalTheme.palette
+
+    val infiniteTransition = rememberInfiniteTransition(label = "dock_charging_glow")
+    val chargingGlow by if (isCharging) {
+        infiniteTransition.animateFloat(
+            initialValue = 0.35f,
+            targetValue = 1.0f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 1500, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse,
+            ),
+            label = "dock_glow_pulse",
+        )
+    } else {
+        remember { mutableFloatStateOf(0f) }
+    }
 
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .drawBehind {
+            .drawWithCache {
                 val archPeakY = 2.dp.toPx()
-                val shoulderY = 14.dp.toPx()
-                val chamfer = 14.dp.toPx()
+                val shoulderY = 16.dp.toPx()
+                val chamfer = 16.dp.toPx()
                 val cx = size.width * 0.5f
-                val bridgeHalfWidth = 52.dp.toPx()
+                val bridgeHalfWidth = 62.dp.toPx()
 
                 val deckFill = Path().apply {
                     moveTo(0f, shoulderY)
@@ -131,17 +176,6 @@ fun ArcDock(
                     lineTo(0f, size.height)
                     close()
                 }
-                drawPath(
-                    path = deckFill,
-                    brush = Brush.verticalGradient(
-                        colors = listOf(
-                            palette.cardFill.copy(alpha = 0.86f),
-                            palette.baseSurface.copy(alpha = 0.94f),
-                        ),
-                        startY = archPeakY,
-                        endY = size.height,
-                    ),
-                )
 
                 val bridgeOutline = Path().apply {
                     moveTo(0f, shoulderY)
@@ -151,36 +185,119 @@ fun ArcDock(
                     lineTo(cx + bridgeHalfWidth + chamfer, shoulderY)
                     lineTo(size.width, shoulderY)
                 }
-                drawPath(
-                    path = bridgeOutline,
-                    color = palette.hairlineBorder,
-                    style = Stroke(width = 1.dp.toPx(), join = StrokeJoin.Miter),
-                )
 
                 val centerAccent = Path().apply {
                     moveTo(cx - bridgeHalfWidth, archPeakY)
                     lineTo(cx + bridgeHalfWidth, archPeakY)
                 }
-                drawPath(
-                    path = centerAccent,
-                    color = palette.accent.copy(alpha = 0.55f),
-                    style = Stroke(width = 1.25.dp.toPx(), cap = StrokeCap.Square),
-                )
+
+                val bridgeStroke = Stroke(width = 1.dp.toPx(), join = StrokeJoin.Miter)
+                val bridgeOuterGlowStroke = Stroke(width = 4.5.dp.toPx(), join = StrokeJoin.Miter)
+                val bridgeMidGlowStroke = Stroke(width = 2.5.dp.toPx(), join = StrokeJoin.Miter)
+                val centerAccentStroke = Stroke(width = 1.6.dp.toPx(), cap = StrokeCap.Square)
+
+                val accent = palette.accent
+                val highlight = palette.highlight
+                val hairline = palette.hairlineBorder
+
+                onDrawBehind {
+                    drawPath(
+                        path = deckFill,
+                        brush = Brush.verticalGradient(
+                            colors = listOf(
+                                palette.cardFill.copy(alpha = 0.86f),
+                                palette.baseSurface.copy(alpha = 0.94f),
+                            ),
+                            startY = archPeakY,
+                            endY = size.height,
+                        ),
+                    )
+
+                    // Bottom charging radiant glow and USB port underglow wash
+                    if (isCharging && size.width > 0f && size.height > 0f) {
+                        val pulse = chargingGlow
+                        drawRect(
+                            brush = Brush.radialGradient(
+                                colors = listOf(
+                                    accent.copy(alpha = 0.28f * pulse),
+                                    accent.copy(alpha = 0.08f * pulse),
+                                    Color.Transparent,
+                                ),
+                                center = Offset(cx, size.height),
+                                radius = size.width * 0.75f,
+                            ),
+                        )
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = listOf(
+                                    highlight.copy(alpha = 0.45f * pulse),
+                                    accent.copy(alpha = 0.15f * pulse),
+                                    Color.Transparent,
+                                ),
+                                center = Offset(cx, size.height),
+                                radius = 72.dp.toPx(),
+                            ),
+                            radius = 72.dp.toPx(),
+                            center = Offset(cx, size.height),
+                        )
+
+                        // Bridge outer glowing aura
+                        drawPath(
+                            path = bridgeOutline,
+                            color = accent.copy(alpha = 0.38f * pulse),
+                            style = bridgeOuterGlowStroke,
+                        )
+                        drawPath(
+                            path = bridgeOutline,
+                            color = highlight.copy(alpha = 0.30f * pulse),
+                            style = bridgeMidGlowStroke,
+                        )
+                    }
+
+                    // Bridge outline
+                    drawPath(
+                        path = bridgeOutline,
+                        color = if (isCharging) {
+                            accent.copy(alpha = 0.75f + 0.25f * chargingGlow)
+                        } else {
+                            hairline
+                        },
+                        style = bridgeStroke,
+                    )
+
+                    // Bridge center accent
+                    if (isCharging) {
+                        drawPath(
+                            path = centerAccent,
+                            color = highlight.copy(alpha = 0.9f * chargingGlow),
+                            style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Square),
+                        )
+                    }
+                    drawPath(
+                        path = centerAccent,
+                        color = if (isCharging) {
+                            highlight
+                        } else {
+                            accent.copy(alpha = 0.55f)
+                        },
+                        style = centerAccentStroke,
+                    )
+                }
             },
         contentAlignment = Alignment.TopCenter,
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = 14.dp, bottom = 52.dp),
-            horizontalArrangement = Arrangement.spacedBy(32.dp, Alignment.CenterHorizontally),
+                .padding(top = 10.dp, bottom = 96.dp),
+            horizontalArrangement = Arrangement.spacedBy(24.dp, Alignment.CenterHorizontally),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             DockShortcutRing(
                 action = leftAction,
                 onClick = onLeftDockClick,
                 modifier = Modifier
-                    .offset(y = 10.dp)
+                    .offset(y = 8.dp)
                     .testTag("dock_left_ring"),
             )
 
@@ -193,7 +310,7 @@ fun ArcDock(
                 action = rightAction,
                 onClick = onRightDockClick,
                 modifier = Modifier
-                    .offset(y = 10.dp)
+                    .offset(y = 8.dp)
                     .testTag("dock_right_ring"),
             )
         }
@@ -209,39 +326,45 @@ private fun DockShortcutRing(
     val palette = TerminalTheme.palette
     val typography = TerminalTheme.typography
     val fullLabel = dockActionLabel(action)
-    val isBuiltInPhone = fullLabel == "PHONE"
-    val isBuiltInCamera = fullLabel == "CAMERA"
 
     Box(
         modifier = modifier
-            .size(44.dp)
+            .size(58.dp)
             .clip(CircleShape)
             .semantics { contentDescription = fullLabel }
             .clickable(role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Canvas(modifier = Modifier.size(44.dp)) {
+        Canvas(modifier = Modifier.size(58.dp)) {
             drawCircle(color = palette.cardFill)
             drawCircle(
                 color = palette.inactiveRing,
-                style = Stroke(width = 1.dp.toPx()),
-            )
-            when {
-                isBuiltInPhone -> drawPhoneGlyph(palette.primaryText)
-                isBuiltInCamera -> drawCameraGlyph(palette.primaryText)
-            }
-        }
-        if (!isBuiltInPhone && !isBuiltInCamera) {
-            BasicText(
-                text = fullLabel.take(3),
-                style = typography.monoLabel.copy(
-                    fontSize = 9.sp,
-                    lineHeight = 11.sp,
-                    color = palette.primaryText,
-                ),
-                maxLines = 1,
+                style = Stroke(width = 1.2.dp.toPx()),
             )
         }
+        BasicText(
+            text = fullLabel,
+            style = typography.monoLabel.copy(
+                fontSize = when {
+                    fullLabel.length <= 4 -> 11.sp
+                    fullLabel.length <= 6 -> 9.5.sp
+                    fullLabel.length <= 8 -> 8.5.sp
+                    else -> 7.5.sp
+                },
+                lineHeight = when {
+                    fullLabel.length <= 4 -> 13.sp
+                    fullLabel.length <= 6 -> 11.5.sp
+                    fullLabel.length <= 8 -> 10.sp
+                    else -> 9.sp
+                },
+                letterSpacing = 0.1.sp,
+                color = palette.primaryText,
+                textAlign = TextAlign.Center,
+            ),
+            maxLines = 2,
+            softWrap = true,
+            modifier = Modifier.padding(horizontal = 4.dp),
+        )
     }
 }
 
@@ -305,9 +428,9 @@ private fun ThumbstickNub(
     val view = LocalView.current
     val scope = rememberCoroutineScope()
 
-    val deadzonePx = with(density) { 14.dp.toPx() }
-    val detentPx = with(density) { 16.dp.toPx() }
-    val maxVisualOffsetPx = with(density) { 9.dp.toPx() }
+    val deadzonePx = with(density) { 16.dp.toPx() }
+    val detentPx = with(density) { 20.dp.toPx() }
+    val maxVisualOffsetPx = with(density) { 12.dp.toPx() }
 
     var nubOffsetX by remember { mutableFloatStateOf(0f) }
     var nubOffsetY by remember { mutableFloatStateOf(0f) }
@@ -321,7 +444,7 @@ private fun ThumbstickNub(
 
     Box(
         modifier = modifier
-            .size(54.dp)
+            .size(68.dp)
             .semantics(mergeDescendants = true) {
                 contentDescription = "5-way thumbstick"
                 onClick {
@@ -423,11 +546,11 @@ private fun ThumbstickNub(
         contentAlignment = Alignment.Center,
     ) {
         // Outer ring, directional micro-chevrons, and 360ms hold sweep arc
-        Canvas(modifier = Modifier.size(54.dp)) {
+        Canvas(modifier = Modifier.size(68.dp)) {
             drawCircle(color = palette.cardFill)
             drawCircle(
                 color = if (activeDirection != null || holdProgress > 0f) palette.accent else palette.inactiveRing,
-                style = Stroke(width = 1.35.dp.toPx()),
+                style = Stroke(width = 1.4.dp.toPx()),
             )
 
             if (holdProgress > 0f) {
@@ -439,16 +562,16 @@ private fun ThumbstickNub(
                     useCenter = false,
                     topLeft = Offset(inset, inset),
                     size = Size(size.width - inset * 2f, size.height - inset * 2f),
-                    style = Stroke(width = 2.2.dp.toPx(), cap = StrokeCap.Round),
+                    style = Stroke(width = 2.4.dp.toPx(), cap = StrokeCap.Round),
                 )
             }
 
             // Directional micro-chevrons (^, v, <, >)
             val cx = size.width * 0.5f
             val cy = size.height * 0.5f
-            val edgeOffset = size.width * 0.5f - 6.dp.toPx()
-            val arm = 2.6.dp.toPx()
-            val chevronStroke = Stroke(width = 1.1.dp.toPx(), cap = StrokeCap.Round)
+            val edgeOffset = size.width * 0.5f - 8.dp.toPx()
+            val arm = 3.2.dp.toPx()
+            val chevronStroke = Stroke(width = 1.25.dp.toPx(), cap = StrokeCap.Round)
 
             fun chevronColor(dir: ThumbstickDirection) =
                 if (activeDirection == dir) palette.accent else palette.secondaryText.copy(alpha = 0.72f)
@@ -499,18 +622,18 @@ private fun ThumbstickNub(
         Canvas(
             modifier = Modifier
                 .offset { IntOffset(nubOffsetX.roundToInt(), nubOffsetY.roundToInt()) }
-                .size(20.dp),
+                .size(26.dp),
         ) {
             drawCircle(
                 color = if (activeDirection != null) palette.accent.copy(alpha = 0.28f) else palette.hairlineBorder,
             )
             drawCircle(
                 color = if (activeDirection != null) palette.accent else palette.primaryText.copy(alpha = 0.7f),
-                style = Stroke(width = 1.2.dp.toPx()),
+                style = Stroke(width = 1.35.dp.toPx()),
             )
             drawCircle(
                 color = if (activeDirection != null) palette.highlight else palette.accent,
-                radius = 2.2.dp.toPx(),
+                radius = 2.6.dp.toPx(),
             )
         }
     }

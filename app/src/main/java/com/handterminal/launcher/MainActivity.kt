@@ -107,17 +107,29 @@ class MainActivity : ComponentActivity() {
                     onDismissNotification = viewModel::onDismissNotification,
                     onClearAllNotifications = viewModel::onClearAllNotifications,
                     onOpenNotification = viewModel::onOpenNotification,
+                    onReplyNotification = viewModel::onReplyNotification,
                     onSelectNotificationFilter = viewModel::onSelectNotificationFilter,
                     onMediaPrevious = viewModel::onMediaPrevious,
                     onMediaPlayPause = viewModel::onMediaPlayPause,
                     onMediaNext = viewModel::onMediaNext,
                     onSwipeUpOpenDrawer = viewModel::onSwipeUpOpenDrawer,
-                    onSwipeDownNotifications = viewModel::onSwipeDownNotifications,
+                    onOpenNotificationsTool = viewModel::onOpenNotificationsTool,
+                    onOpenCategoryEditorTool = viewModel::onOpenCategoryEditorTool,
+                    onSaveCategories = viewModel::onSaveCategories,
+                    onSetAppCategories = viewModel::onSetAppCategories,
+                    onUpdateScratchpad = viewModel::onUpdateScratchpad,
+                    onAddBookmark = viewModel::onAddBookmark,
+                    onRemoveBookmark = viewModel::onRemoveBookmark,
+                    onOpenWebQuery = viewModel::onOpenWebQuery,
+                    onToggleFocusTimer = viewModel::onToggleFocusTimer,
+                    onResetFocusTimer = viewModel::onResetFocusTimer,
+                    onSetFocusTimerMinutes = viewModel::onSetFocusTimerMinutes,
                     onDoubleTapLockScreen = viewModel::onDoubleTapLockScreen,
                     onRefreshWeather = { viewModel.onRefreshWeather(force = true) },
                     onApplyManualCity = viewModel::onApplyManualCity,
-                    onMapZoomIn = { viewModel.onMapZoomStep(0.2f) },
-                    onMapZoomOut = { viewModel.onMapZoomStep(-0.2f) },
+                    onResetManualCity = viewModel::onResetManualCity,
+                    onToggleWindLayer = viewModel::onToggleWindLayer,
+                    onToggleWeatherDrawer = { viewModel.onToggleWeatherDrawer() },
                     onToggleMapGrid = viewModel::onToggleMapGrid,
                     onRecenterMap = viewModel::onRecenterMap,
                     onOpenInMaps = viewModel::onOpenInMaps,
@@ -128,7 +140,7 @@ class MainActivity : ComponentActivity() {
                     onOpenInternetPanel = viewModel.quickToggleController::openInternetPanel,
                     onOpenBluetoothPanel = viewModel.quickToggleController::openBluetoothPanel,
                     onToggleFlashlight = viewModel.quickToggleController::toggleFlashlight,
-                    onToggleDnd = viewModel.quickToggleController::toggleDnd,
+                    onToggleDnd = viewModel::onToggleDndManual,
                     onCycleSoundMode = viewModel.quickToggleController::cycleSoundMode,
                     onToggleAutoRotate = viewModel.quickToggleController::toggleAutoRotate,
                     onSelectTheme = viewModel::onSelectTheme,
@@ -163,7 +175,7 @@ class MainActivity : ComponentActivity() {
                 onRightDockClick = viewModel::onRightDockClick,
                 onToggleWeatherTicker = viewModel::onToggleWeatherTicker,
                 backdropContent = {
-                    if (uiState.activeScreen == ScreenView.HOME && uiState.homeMapBackdrop && !settingsOpen) {
+                    if (uiState.activeCategoryId == com.handterminal.launcher.domain.model.DefaultCategories.HOME_ID && uiState.homeMapBackdrop && !settingsOpen) {
                         HomeMapBackdrop(locationFix = locationFix)
                     }
                 },
@@ -216,7 +228,7 @@ class MainActivity : ComponentActivity() {
             }
         }
         WindowCompat.getInsetsController(window, window.decorView).apply {
-            hide(WindowInsetsCompat.Type.statusBars())
+            hide(WindowInsetsCompat.Type.systemBars())
             systemBarsBehavior =
                 WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         }
@@ -225,6 +237,11 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         viewModel.onBackgroundStop()
         super.onStop()
+    }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        viewModel.onTrimMemory(level)
     }
 
     private fun requestBluetoothPermission() {

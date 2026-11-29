@@ -16,8 +16,10 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -36,29 +38,23 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.handterminal.launcher.domain.model.FocusZone
-import com.handterminal.launcher.domain.model.ScreenView
+import com.handterminal.launcher.domain.model.LauncherTool
+import com.handterminal.launcher.domain.model.RailItem
 import com.handterminal.launcher.ui.theme.TerminalTheme
 
-private fun screenLabel(screen: ScreenView): String = when (screen) {
-    ScreenView.HOME -> "Home"
-    ScreenView.MAP -> "Map"
-    ScreenView.WEATHER -> "Weather"
-    ScreenView.DRAWER -> "App Drawer"
-    ScreenView.NOTIFICATIONS -> "Notifications"
-    ScreenView.CONTROLS -> "Controls"
-}
-
 /**
- * 52dp collapsible left navigation rail holding only the six 38dp circular view-switcher buttons
- * and a right-edge active caret pip when `focusZone == FocusZone.RAIL`.
+ * 52dp collapsible left sidebar displaying a variable number of apps, shortcuts, custom intents,
+ * and launcher tools belonging to the active category.
  */
 @Composable
 fun LeftRail(
-    activeScreen: ScreenView,
+    railItems: List<RailItem>,
+    railFocusIdx: Int,
+    activeToolOverlay: LauncherTool?,
     focusZone: FocusZone,
     unreadCount: Int,
     sidebarsOpen: Boolean,
-    onSelectScreen: (ScreenView) -> Unit,
+    onActivateRailItem: (RailItem) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val palette = TerminalTheme.palette
@@ -75,28 +71,32 @@ fun LeftRail(
                 .testTag("left_rail")
                 .width(52.dp)
                 .fillMaxHeight()
-                .padding(top = 20.dp, bottom = 12.dp),
+                .verticalScroll(rememberScrollState())
+                .padding(top = 16.dp, bottom = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.Top),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            ScreenView.entries.forEach { screen ->
-                val isSelected = screen == activeScreen
-                val showCaret = isSelected && focusZone == FocusZone.RAIL
-                val ringColor = if (isSelected) palette.accent else palette.inactiveRing
+            railItems.forEachIndexed { index, item ->
+                val isToolActive = item is RailItem.OpenTool && item.tool == activeToolOverlay
+                val isFocused = focusZone == FocusZone.RAIL && index == railFocusIdx
+                val isSelected = isFocused || isToolActive
+                val ringColor = when {
+                    isSelected -> palette.accent
+                    item is RailItem.OpenTool -> palette.accent.copy(alpha = 0.55f)
+                    else -> palette.inactiveRing
+                }
                 val iconColor = if (isSelected) palette.primaryText else palette.secondaryText
-                val label = screenLabel(screen)
 
                 Box(
-                    modifier = Modifier
-                        .size(width = 48.dp, height = 38.dp),
+                    modifier = Modifier.size(width = 48.dp, height = 38.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     Box(
                         modifier = Modifier
                             .size(38.dp)
                             .clip(CircleShape)
-                            .semantics { contentDescription = label }
-                            .clickable(role = Role.Tab) { onSelectScreen(screen) },
+                            .semantics { contentDescription = item.label }
+                            .clickable(role = Role.Button) { onActivateRailItem(item) },
                         contentAlignment = Alignment.Center,
                     ) {
                         Canvas(modifier = Modifier.size(38.dp)) {
@@ -107,11 +107,27 @@ fun LeftRail(
                                 color = ringColor,
                                 style = Stroke(width = if (isSelected) 1.5.dp.toPx() else 1.dp.toPx()),
                             )
-                            drawRailGlyph(screen = screen, color = iconColor)
+                            if (item is RailItem.OpenTool) {
+                                drawToolGlyph(tool = item.tool, color = iconColor)
+                            } else if (item is RailItem.RunIntent) {
+                                drawIntentGlyph(color = iconColor)
+                            }
+                        }
+
+                        if (item is RailItem.LaunchApp || item is RailItem.LaunchShortcut) {
+                            val badge = item.label.trim().take(2).uppercase().ifBlank { "AP" }
+                            BasicText(
+                                text = badge,
+                                style = typography.ticker.copy(
+                                    fontSize = 10.sp,
+                                    lineHeight = 11.sp,
+                                    color = iconColor,
+                                ),
+                            )
                         }
                     }
 
-                    if (screen == ScreenView.NOTIFICATIONS && unreadCount > 0) {
+                    if (item is RailItem.OpenTool && item.tool == LauncherTool.NOTIFICATIONS && unreadCount > 0) {
                         val badgeText = if (unreadCount > 9) "9+" else unreadCount.toString()
                         Box(
                             modifier = Modifier
@@ -133,7 +149,7 @@ fun LeftRail(
                         }
                     }
 
-                    if (showCaret) {
+                    if (isFocused) {
                         Canvas(
                             modifier = Modifier
                                 .align(Alignment.CenterEnd)
@@ -154,104 +170,94 @@ fun LeftRail(
     }
 }
 
-private fun DrawScope.drawRailGlyph(screen: ScreenView, color: Color) {
+private fun DrawScope.drawIntentGlyph(color: Color) {
+    val stroke = 1.3.dp.toPx()
+    val cx = size.width * 0.5f
+    val cy = size.height * 0.5f
+    val r = 5.5.dp.toPx()
+    val path = Path().apply {
+        moveTo(cx + r * 0.2f, cy - r)
+        lineTo(cx - r * 0.65f, cy + r * 0.08f)
+        lineTo(cx + r * 0.05f, cy + r * 0.08f)
+        lineTo(cx - r * 0.2f, cy + r)
+        lineTo(cx + r * 0.65f, cy - r * 0.08f)
+        lineTo(cx - r * 0.05f, cy - r * 0.08f)
+        close()
+    }
+    drawPath(path, color = color, style = Stroke(width = stroke))
+}
+
+private fun DrawScope.drawToolGlyph(tool: LauncherTool, color: Color) {
     val stroke = 1.35.dp.toPx()
     val cx = size.width * 0.5f
     val cy = size.height * 0.5f
-    val r = 6.5.dp.toPx()
+    val r = 6.dp.toPx()
 
-    when (screen) {
-        ScreenView.HOME -> {
-            val house = Path().apply {
-                moveTo(cx, cy - r)
-                lineTo(cx + r, cy - r * 0.1f)
-                lineTo(cx + r * 0.72f, cy - r * 0.1f)
-                lineTo(cx + r * 0.72f, cy + r)
-                lineTo(cx - r * 0.72f, cy + r)
-                lineTo(cx - r * 0.72f, cy - r * 0.1f)
-                lineTo(cx - r, cy - r * 0.1f)
-                close()
-            }
-            drawPath(path = house, color = color, style = Stroke(width = stroke))
-        }
-
-        ScreenView.MAP -> {
-            val diamond = Path().apply {
-                moveTo(cx, cy - r)
-                lineTo(cx + r * 0.85f, cy)
-                lineTo(cx, cy + r)
-                lineTo(cx - r * 0.85f, cy)
-                close()
-            }
-            drawPath(path = diamond, color = color, style = Stroke(width = stroke))
-            drawCircle(color = color, radius = 1.8.dp.toPx(), center = Offset(cx, cy))
-        }
-
-        ScreenView.WEATHER -> {
-            drawCircle(
-                color = color,
-                radius = r * 0.45f,
-                center = Offset(cx, cy - r * 0.1f),
-                style = Stroke(width = stroke),
-            )
-            drawLine(
-                color = color,
-                start = Offset(cx - r, cy + r * 0.65f),
-                end = Offset(cx + r, cy + r * 0.65f),
-                strokeWidth = stroke,
-                cap = StrokeCap.Square,
-            )
-            drawLine(
-                color = color,
-                start = Offset(cx, cy - r),
-                end = Offset(cx, cy - r * 0.72f),
-                strokeWidth = stroke,
-                cap = StrokeCap.Square,
-            )
-        }
-
-        ScreenView.DRAWER -> {
-            val cell = 2.6.dp.toPx()
-            val gap = 2.8.dp.toPx()
+    when (tool) {
+        LauncherTool.ALL_APPS -> {
+            val cell = 2.4.dp.toPx()
+            val gap = 2.6.dp.toPx()
             for (row in 0..1) {
                 for (col in 0..1) {
                     val left = cx - gap * 0.5f - cell + col * (cell + gap)
                     val top = cy - gap * 0.5f - cell + row * (cell + gap)
-                    drawRect(
-                        color = color,
-                        topLeft = Offset(left, top),
-                        size = Size(cell, cell),
-                    )
+                    drawRect(color = color, topLeft = Offset(left, top), size = Size(cell, cell), style = Stroke(width = stroke))
                 }
             }
         }
 
-        ScreenView.NOTIFICATIONS -> {
-            val bell = Path().apply {
-                moveTo(cx - r * 0.75f, cy + r * 0.45f)
-                lineTo(cx - r * 0.5f, cy - r * 0.45f)
-                lineTo(cx, cy - r * 0.85f)
-                lineTo(cx + r * 0.5f, cy - r * 0.45f)
-                lineTo(cx + r * 0.75f, cy + r * 0.45f)
-                close()
-            }
-            drawPath(path = bell, color = color, style = Stroke(width = stroke))
-            drawLine(
-                color = color,
-                start = Offset(cx - r * 0.3f, cy + r * 0.85f),
-                end = Offset(cx + r * 0.3f, cy + r * 0.85f),
-                strokeWidth = stroke,
-                cap = StrokeCap.Square,
-            )
+        LauncherTool.NOTIFICATIONS -> {
+            drawRect(color = color, topLeft = Offset(cx - r * 0.78f, cy - r * 0.62f), size = Size(r * 1.56f, r * 1.24f), style = Stroke(width = stroke))
+            drawLine(color, Offset(cx - r * 0.78f, cy - r * 0.62f), Offset(cx, cy + r * 0.08f), strokeWidth = stroke)
+            drawLine(color, Offset(cx + r * 0.78f, cy - r * 0.62f), Offset(cx, cy + r * 0.08f), strokeWidth = stroke)
         }
 
-        ScreenView.CONTROLS -> {
-            val topY = cy - r * 0.45f
-            val botY = cy + r * 0.45f
-            drawLine(color, Offset(cx - r, topY), Offset(cx + r, topY), strokeWidth = stroke)
-            drawLine(color, Offset(cx - r, botY), Offset(cx + r, botY), strokeWidth = stroke)
-            drawCircle(color = color, radius = 2.dp.toPx(), center = Offset(cx - r * 0.35f, topY))
-            drawCircle(color = color, radius = 2.dp.toPx(), center = Offset(cx + r * 0.35f, botY))
+        LauncherTool.CONTROLS, LauncherTool.SETTINGS -> {
+            val yOffsets = listOf(-r * 0.58f, 0f, r * 0.58f)
+            val knobs = listOf(cx - r * 0.35f, cx + r * 0.35f, cx - r * 0.1f)
+            yOffsets.forEachIndexed { idx, dy ->
+                val y = cy + dy
+                drawLine(color, Offset(cx - r * 0.85f, y), Offset(cx + r * 0.85f, y), strokeWidth = stroke, cap = StrokeCap.Square)
+                drawCircle(color = color, radius = 1.8.dp.toPx(), center = Offset(knobs[idx], y))
+            }
+        }
+
+        LauncherTool.FOCUS_TIMER -> {
+            drawCircle(color = color, radius = r * 0.85f, center = Offset(cx, cy), style = Stroke(width = stroke))
+            drawLine(color, Offset(cx, cy), Offset(cx, cy - r * 0.5f), strokeWidth = stroke, cap = StrokeCap.Square)
+            drawLine(color, Offset(cx, cy), Offset(cx + r * 0.4f, cy), strokeWidth = stroke, cap = StrokeCap.Square)
+        }
+
+        LauncherTool.SCRATCHPAD -> {
+            drawRect(color = color, topLeft = Offset(cx - r * 0.7f, cy - r * 0.8f), size = Size(r * 1.4f, r * 1.6f), style = Stroke(width = stroke))
+            drawLine(color, Offset(cx - r * 0.35f, cy - r * 0.25f), Offset(cx + r * 0.35f, cy - r * 0.25f), strokeWidth = stroke)
+            drawLine(color, Offset(cx - r * 0.35f, cy + r * 0.25f), Offset(cx + r * 0.35f, cy + r * 0.25f), strokeWidth = stroke)
+        }
+
+        LauncherTool.WEB_SEARCH -> {
+            drawCircle(color = color, radius = r * 0.62f, center = Offset(cx - r * 0.15f, cy - r * 0.15f), style = Stroke(width = stroke))
+            drawLine(color, Offset(cx + r * 0.3f, cy + r * 0.3f), Offset(cx + r * 0.85f, cy + r * 0.85f), strokeWidth = stroke, cap = StrokeCap.Square)
+        }
+
+        LauncherTool.STORAGE_VIEW -> {
+            drawRect(color = color, topLeft = Offset(cx - r * 0.8f, cy - r * 0.6f), size = Size(r * 1.6f, r * 1.2f), style = Stroke(width = stroke))
+            drawLine(color, Offset(cx - r * 0.8f, cy), Offset(cx + r * 0.8f, cy), strokeWidth = stroke)
+        }
+
+        LauncherTool.WEATHER_DRAWER -> {
+            val diamond = Path().apply {
+                moveTo(cx, cy - r * 0.85f)
+                lineTo(cx + r * 0.85f, cy)
+                lineTo(cx, cy + r * 0.85f)
+                lineTo(cx - r * 0.85f, cy)
+                close()
+            }
+            drawPath(diamond, color = color, style = Stroke(width = stroke))
+        }
+
+        LauncherTool.CATEGORY_EDITOR -> {
+            drawLine(color, Offset(cx - r * 0.7f, cy), Offset(cx + r * 0.7f, cy), strokeWidth = stroke, cap = StrokeCap.Square)
+            drawLine(color, Offset(cx, cy - r * 0.7f), Offset(cx, cy + r * 0.7f), strokeWidth = stroke, cap = StrokeCap.Square)
         }
     }
 }

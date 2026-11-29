@@ -7,11 +7,10 @@ enum class TerminalThemeId {
     CYAN,
 }
 
-/** Six center viewport screens ordered to match left-rail focus indices 0..5. */
+/** Five center viewport screens ordered to match left-rail focus indices 0..4. */
 enum class ScreenView {
     HOME,
-    MAP,
-    WEATHER,
+    NAV,
     DRAWER,
     NOTIFICATIONS,
     CONTROLS,
@@ -20,8 +19,97 @@ enum class ScreenView {
 /** Active input target for the 5-way thumbstick. */
 enum class FocusZone {
     RAIL,
+    CATEGORY_STRIP,
     CONTENT,
 }
+
+/** Built-in launcher utilities opened inline from the sidebar, top bar, or dock. */
+enum class LauncherTool {
+    ALL_APPS,
+    NOTIFICATIONS,
+    CONTROLS,
+    SETTINGS,
+    CATEGORY_EDITOR,
+    FOCUS_TIMER,
+    SCRATCHPAD,
+    WEB_SEARCH,
+    STORAGE_VIEW,
+    WEATHER_DRAWER,
+}
+
+/** Composable HUD blocks rendered inside a category workspace. */
+enum class CategoryModule {
+    CLOCK_HEADER,
+    DEVICE_TELEMETRY,
+    PRIORITY_ALERTS,
+    CATEGORY_NOTIFICATIONS,
+    ACTIVE_MEDIA,
+    MEDIA_VOLUME,
+    FOCUS_TIMER,
+    SCRATCHPAD,
+    WEB_SEARCH_BOOKMARKS,
+    STORAGE_SUMMARY,
+    NAV_MAP,
+    HARDWARE_CONTROLS,
+    PINNED_APPS,
+    CATEGORY_APPS,
+}
+
+/** Item displayed as a circular ring on the dynamic per-category left sidebar. */
+sealed interface RailItem {
+    val label: String
+
+    data class LaunchApp(
+        val packageName: String,
+        val activityName: String = "",
+        override val label: String,
+    ) : RailItem
+
+    data class OpenTool(
+        val tool: LauncherTool,
+        override val label: String,
+    ) : RailItem
+
+    data class LaunchShortcut(
+        val packageName: String,
+        val shortcutId: String,
+        override val label: String,
+    ) : RailItem
+
+    data class RunIntent(
+        override val label: String,
+        val uriOrAction: String,
+        val packageName: String = "",
+    ) : RailItem
+}
+
+/** Pinned URL shortcut displayed in the Web category workspace. */
+data class WebBookmark(
+    val id: String,
+    val label: String,
+    val url: String,
+)
+
+/** Focus countdown state shared across categories. */
+data class FocusTimerState(
+    val durationSeconds: Int = 25 * 60,
+    val remainingSeconds: Int = 25 * 60,
+    val isRunning: Boolean = false,
+)
+
+/** Configuration for one workspace category on the bottom strip. */
+data class LauncherCategory(
+    val id: String,
+    val label: String,
+    val iconKey: String,
+    val visible: Boolean = true,
+    val themeOverride: TerminalThemeId? = null,
+    val autoDnd: Boolean = false,
+    val leftDockOverride: DockAction? = null,
+    val rightDockOverride: DockAction? = null,
+    val modules: List<CategoryModule> = emptyList(),
+    val railItems: List<RailItem> = emptyList(),
+)
 
 /** Rendering mode for app icons inside App Drawer. */
 enum class IconMode {
@@ -69,6 +157,14 @@ sealed interface DockAction {
     data class OpenScreen(
         val screen: ScreenView,
     ) : DockAction
+
+    data class OpenTool(
+        val tool: LauncherTool,
+    ) : DockAction
+
+    data class OpenCategory(
+        val categoryId: String,
+    ) : DockAction
 }
 
 /** Pure domain summary of a dynamic Android app shortcut. */
@@ -85,6 +181,7 @@ data class AppEntry(
     val activityName: String = "",
     val label: String,
     val isSystemApp: Boolean = false,
+    val systemCategory: Int = -1,
     val shortcuts: List<AppShortcutItem> = emptyList(),
 )
 
@@ -98,6 +195,9 @@ data class NotificationItem(
     val timestampMs: Long = 0L,
     val isSystem: Boolean = false,
     val isOngoing: Boolean = false,
+    val autoCancel: Boolean = false,
+    val canReply: Boolean = false,
+    val replyLabel: String = "REPLY",
 )
 
 /** Active MediaSession metadata and playback flag. */
@@ -121,15 +221,17 @@ data class DeviceStatus(
     val expanded: Boolean = true,
 )
 
-/** Hourly forecast entry rendered in WeatherScreen's 5-hour strip. */
+/** Hourly forecast entry rendered in the atmospheric 5-hour strip. */
 data class HourlyForecast(
     val timeLabel: String,
     val temperatureC: Double,
     val conditionCode: Int = 0,
     val conditionLabel: String = "",
+    val windKmh: Double = 0.0,
+    val windDirectionDegrees: Double = 0.0,
 )
 
-/** Daily forecast entry rendered in WeatherScreen's 5-day outlook. */
+/** Daily forecast entry rendered in the atmospheric 5-day outlook. */
 data class DailyForecast(
     val dayLabel: String,
     val minTempC: Double,
@@ -148,9 +250,13 @@ data class WeatherSnapshot(
     val conditionCode: Int = 0,
     val conditionLabel: String = "CLEAR",
     val windKmh: Double = 0.0,
+    val windDirectionDegrees: Double = 0.0,
+    val windGustsKmh: Double = 0.0,
     val humidityPercent: Int = 0,
     val pressureHpa: Int = 1013,
     val uvIndex: Double = 0.0,
+    val latitude: Double? = null,
+    val longitude: Double? = null,
     val hourly: List<HourlyForecast> = emptyList(),
     val daily: List<DailyForecast> = emptyList(),
     val fetchedAtMillis: Long = 0L,
@@ -191,11 +297,17 @@ data class LauncherSettings(
     val hiddenPackages: Set<String> = emptySet(),
     val useFahrenheit: Boolean = false,
     val manualWeatherCity: String = "",
+    val categories: List<LauncherCategory> = DefaultCategories.defaults(),
+    val appCategoryOverrides: Map<String, Set<String>> = emptyMap(),
+    val scratchpadText: String = "",
+    val webBookmarks: List<WebBookmark> = DefaultCategories.defaultBookmarks(),
 )
 
 /** Immutable top-level UI state consumed by LauncherShell and all center screens. */
 data class LauncherUiState(
     val activeScreen: ScreenView = ScreenView.HOME,
+    val activeCategoryId: String = DefaultCategories.HOME_ID,
+    val activeToolOverlay: LauncherTool? = null,
     val railFocusIdx: Int = 0,
     val focusZone: FocusZone = FocusZone.RAIL,
     val sidebarsOpen: Boolean = true,
@@ -203,7 +315,10 @@ data class LauncherUiState(
     val drawerSearchQuery: String = "",
     val apps: List<AppEntry> = emptyList(),
     val filteredApps: List<AppEntry> = apps,
+    val categoryApps: List<AppEntry> = emptyList(),
+    val resolvedRailItems: List<RailItem> = emptyList(),
     val notifications: List<NotificationItem> = emptyList(),
+    val categoryNotifications: List<NotificationItem> = emptyList(),
     val notificationFocusIdx: Int = 0,
     val notificationFilter: NotificationFilter = NotificationFilter.ALL,
     val notificationAccessGranted: Boolean = true,
@@ -212,11 +327,15 @@ data class LauncherUiState(
     val deviceStatus: DeviceStatus = DeviceStatus(),
     val media: MediaState? = null,
     val weather: WeatherSnapshot? = null,
-    val mapZoomLevel: Float = 1.0f,
     val mapGridEnabled: Boolean = false,
+    val windLayerEnabled: Boolean = true,
+    val weatherDrawerOpen: Boolean = false,
     val homeMapBackdrop: Boolean = false,
     val locationPermissionGranted: Boolean = false,
     val accessibilityEnabled: Boolean = false,
+    val focusTimer: FocusTimerState = FocusTimerState(),
+    val dndManagedByCategory: Boolean = false,
+    val dndPreCategoryEnabled: Boolean = false,
     val settings: LauncherSettings = LauncherSettings(),
 ) {
     val filteredNotifications: List<NotificationItem>
@@ -234,6 +353,10 @@ sealed interface ThumbstickEvent {
     data object HoldToggleSidebars : ThumbstickEvent
     data object FocusLeftRail : ThumbstickEvent
     data class SelectScreen(val screen: ScreenView) : ThumbstickEvent
+    data class SelectCategory(val categoryId: String) : ThumbstickEvent
+    data class OpenTool(val tool: LauncherTool) : ThumbstickEvent
+    data object CloseTool : ThumbstickEvent
+    data class ActivateRailItem(val item: RailItem) : ThumbstickEvent
     data object Back : ThumbstickEvent
 }
 
@@ -241,6 +364,10 @@ sealed interface ThumbstickEvent {
 sealed interface ThumbstickEffect {
     data object None : ThumbstickEffect
     data class LaunchApp(val app: AppEntry) : ThumbstickEffect
+    data class LaunchShortcut(val packageName: String, val shortcutId: String) : ThumbstickEffect
+    data class RunIntent(val uriOrAction: String, val packageName: String) : ThumbstickEffect
+    data class OpenTool(val tool: LauncherTool) : ThumbstickEffect
+    data class CategoryChanged(val categoryId: String) : ThumbstickEffect
     data object OpenUrlOrMaps : ThumbstickEffect
     data class DismissNotification(val key: String) : ThumbstickEffect
     data object RefreshWeather : ThumbstickEffect
