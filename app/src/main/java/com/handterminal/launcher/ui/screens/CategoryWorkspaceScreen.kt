@@ -155,11 +155,11 @@ fun CategoryWorkspaceScreen(
                             )
                         },
                     ) {
-                        BracketReadoutRow("BATTERY", "[${device.batteryPercent}%]")
+                        BracketReadoutRow("BATTERY", "${device.batteryPercent}%")
                         if (device.expanded) {
-                            BracketReadoutRow("NETWORK", "[${device.networkSummary.uppercase()}]")
-                            BracketReadoutRow("STORAGE", "[${device.storageSummary}]")
-                            BracketReadoutRow("MEMORY", "[${device.memorySummary}]")
+                            BracketReadoutRow("NETWORK", device.networkSummary.uppercase())
+                            BracketReadoutRow("STORAGE", device.storageSummary)
+                            BracketReadoutRow("MEMORY", device.memorySummary)
                         }
                     }
                 }
@@ -307,7 +307,7 @@ fun CategoryWorkspaceScreen(
 
                 CategoryModule.STORAGE_SUMMARY -> {
                     ChamferCard(title = "STORAGE") {
-                        BracketReadoutRow("CAPACITY", "[${uiState.deviceStatus.storageSummary}]")
+                        BracketReadoutRow("CAPACITY", uiState.deviceStatus.storageSummary)
                     }
                 }
 
@@ -322,10 +322,10 @@ fun CategoryWorkspaceScreen(
                             )
                         },
                     ) {
-                        BracketReadoutRow("BRIGHTNESS", "[${c.brightnessPercent}%]")
-                        BracketReadoutRow("VOLUME", "[${c.volumePercent}%]")
-                        BracketReadoutRow("WI-FI", "[${c.internetSummary}]")
-                        BracketReadoutRow("DND", if (c.dndEnabled) "[ON]" else "[OFF]")
+                        BracketReadoutRow("BRIGHTNESS", "${c.brightnessPercent}%")
+                        BracketReadoutRow("VOLUME", "${c.volumePercent}%")
+                        BracketReadoutRow("WI-FI", c.internetSummary)
+                        BracketReadoutRow("DND", if (c.dndEnabled) "ON" else "OFF")
                     }
                 }
 
