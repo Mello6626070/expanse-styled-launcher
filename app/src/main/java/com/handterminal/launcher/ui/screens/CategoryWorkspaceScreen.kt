@@ -86,6 +86,7 @@ fun CategoryWorkspaceScreen(
     getCachedIcon: (AppEntry) -> ImageBitmap?,
     loadIcon: suspend (AppEntry) -> ImageBitmap?,
     modifier: Modifier = Modifier,
+    isWaveformPaused: Boolean = false,
 ) {
     val palette = TerminalTheme.palette
     val typography = TerminalTheme.typography
@@ -216,45 +217,29 @@ fun CategoryWorkspaceScreen(
 
                 CategoryModule.ACTIVE_MEDIA -> {
                     val media = uiState.media
-                    ChamferCard(
-                        title = "ACTIVE MEDIA",
-                        headerTrailing = {
-                            BasicText(
-                                text = if (media?.isPlaying == true) "[PLAYING]" else "[IDLE]",
-                                style = typography.ticker.copy(color = palette.accent),
-                            )
-                        },
-                    ) {
-                        if (media == null) {
+                    if (media != null) {
+                        ActiveMediaCard(
+                            media = media,
+                            focused = false,
+                            isWaveformPaused = isWaveformPaused,
+                            onPrevious = onMediaPrevious,
+                            onPlayPause = onMediaPlayPause,
+                            onNext = onMediaNext,
+                        )
+                    } else if (category.id != com.handterminal.launcher.domain.model.DefaultCategories.HOME_ID) {
+                        ChamferCard(
+                            title = "ACTIVE MEDIA",
+                            headerTrailing = {
+                                BasicText(
+                                    text = "[IDLE]",
+                                    style = typography.ticker.copy(color = palette.secondaryText),
+                                )
+                            },
+                        ) {
                             BasicText(
                                 text = "NO ACTIVE MEDIA SESSION",
                                 style = typography.ticker.copy(color = palette.secondaryText),
                             )
-                        } else {
-                            BasicText(
-                                text = media.title.ifBlank { "UNTITLED" },
-                                style = typography.cardTitle.copy(color = palette.primaryText),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            if (media.artist.isNotBlank()) {
-                                BasicText(
-                                    text = media.artist,
-                                    style = typography.ticker.copy(color = palette.secondaryText),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                            Spacer(modifier = Modifier.height(6.dp))
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                TerminalChip(label = "PREV", onClick = onMediaPrevious)
-                                TerminalChip(
-                                    label = if (media.isPlaying) "PAUSE" else "PLAY",
-                                    active = true,
-                                    onClick = onMediaPlayPause,
-                                )
-                                TerminalChip(label = "NEXT", onClick = onMediaNext)
-                            }
                         }
                     }
                 }

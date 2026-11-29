@@ -7,7 +7,9 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -434,8 +436,9 @@ private fun HomeNotificationSummaryRow(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun ActiveMediaCard(
+internal fun ActiveMediaCard(
     media: MediaState,
     focused: Boolean,
     isWaveformPaused: Boolean,
@@ -479,15 +482,21 @@ private fun ActiveMediaCard(
         BasicText(
             text = media.title,
             style = typography.cardTitle,
-            maxLines = 2,
-            softWrap = true,
+            maxLines = 1,
+            softWrap = false,
+            modifier = Modifier
+                .fillMaxWidth()
+                .basicMarquee(),
         )
         if (media.artist.isNotBlank()) {
             BasicText(
                 text = media.artist,
                 style = typography.monoLabel,
-                maxLines = 2,
-                softWrap = true,
+                maxLines = 1,
+                softWrap = false,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .basicMarquee(),
             )
         }
 

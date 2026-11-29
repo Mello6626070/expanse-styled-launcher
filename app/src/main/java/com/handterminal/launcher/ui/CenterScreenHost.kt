@@ -326,6 +326,7 @@ fun CenterScreenHost(
                     onSetAppCategories = callbacks.onSetAppCategories,
                     getCachedIcon = callbacks.getCachedIcon,
                     loadIcon = callbacks.loadIcon,
+                    isWaveformPaused = isWaveformPaused,
                     modifier = modifier,
                 )
             }
