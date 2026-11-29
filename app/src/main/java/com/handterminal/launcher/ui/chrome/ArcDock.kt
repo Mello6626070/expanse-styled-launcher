@@ -23,6 +23,7 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -69,6 +70,7 @@ import kotlin.math.hypot
 import kotlin.math.roundToInt
 
 private const val HOLD_SIDEBAR_MS = 360L
+private const val DOUBLE_TAP_WINDOW_MS = 280L
 private const val REPEAT_INITIAL_DELAY_MS = 420L
 private const val REPEAT_INTERVAL_MS = 260L
 
@@ -420,6 +422,7 @@ private fun ThumbstickNub(
     var nubOffsetY by remember { mutableFloatStateOf(0f) }
     var holdProgress by remember { mutableFloatStateOf(0f) }
     var activeDirection by remember { mutableStateOf<ThumbstickDirection?>(null) }
+    var lastTapTimeMs by remember { mutableLongStateOf(0L) }
 
     fun fireDetentHaptic() {
         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -482,7 +485,18 @@ private fun ThumbstickNub(
                             if (!change.pressed) {
                                 if (!holdTriggered && !detentTriggered) {
                                     fireDetentHaptic()
-                                    onEvent(ThumbstickEvent.Tap)
+                                    val nowMs = System.currentTimeMillis()
+                                    if (nowMs - lastTapTimeMs <= DOUBLE_TAP_WINDOW_MS) {
+                                        lastTapTimeMs = 0L
+                                        onEvent(
+                                            ThumbstickEvent.SelectCategory(
+                                                com.handterminal.launcher.domain.model.DefaultCategories.HOME_ID,
+                                            ),
+                                        )
+                                    } else {
+                                        lastTapTimeMs = nowMs
+                                        onEvent(ThumbstickEvent.Tap)
+                                    }
                                 }
                                 change.consume()
                                 break

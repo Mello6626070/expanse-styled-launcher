@@ -233,6 +233,9 @@ class OuterChromeTest {
 
         composeRule.onNodeWithTag("thumbstick_nub").performClick()
         assertTrue(events.contains(ThumbstickEvent.Tap))
+
+        composeRule.onNodeWithTag("thumbstick_nub").performClick()
+        assertTrue(events.contains(ThumbstickEvent.SelectCategory(com.handterminal.launcher.domain.model.DefaultCategories.HOME_ID)))
     }
 
     @Test
