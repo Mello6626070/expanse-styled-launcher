@@ -333,6 +333,8 @@ data class LauncherUiState(
     val homeMapBackdrop: Boolean = false,
     val locationPermissionGranted: Boolean = false,
     val accessibilityEnabled: Boolean = false,
+    val visualizerBands: List<Float> = emptyList(),
+    val audioVisualizerPermissionGranted: Boolean = false,
     val focusTimer: FocusTimerState = FocusTimerState(),
     val dndManagedByCategory: Boolean = false,
     val dndPreCategoryEnabled: Boolean = false,

@@ -445,6 +445,9 @@ internal fun ActiveMediaCard(
     onPrevious: () -> Unit,
     onPlayPause: () -> Unit,
     onNext: () -> Unit,
+    visualizerBands: List<Float> = emptyList(),
+    visualizerPermissionGranted: Boolean = true,
+    onRequestVisualizerAccess: () -> Unit = {},
 ) {
     val palette = TerminalTheme.palette
     val typography = TerminalTheme.typography
@@ -471,12 +474,23 @@ internal fun ActiveMediaCard(
         title = "ACTIVE MEDIA",
         focused = focused,
         headerTrailing = {
-            BasicText(
-                text = if (media.isPlaying) "[PLAYING]" else "[PAUSED]",
-                style = typography.monoLabel.copy(
-                    color = if (media.isPlaying) palette.accent else palette.secondaryText,
-                ),
-            )
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (!visualizerPermissionGranted) {
+                    TerminalChip(
+                        label = "LIVE VIS",
+                        onClick = onRequestVisualizerAccess,
+                    )
+                }
+                BasicText(
+                    text = if (media.isPlaying) "[PLAYING]" else "[PAUSED]",
+                    style = typography.monoLabel.copy(
+                        color = if (media.isPlaying) palette.accent else palette.secondaryText,
+                    ),
+                )
+            }
         },
     ) {
         BasicText(
@@ -513,11 +527,14 @@ internal fun ActiveMediaCard(
                 .coerceAtLeast(2f)
             val tipHeight = 2.dp.toPx()
             for (i in 0 until WAVEFORM_BAR_COUNT) {
-                val factor = if (animateBars) {
-                    val wave = sin(phase + i * 0.55f) * 0.5f + 0.5f
-                    0.22f + 0.78f * abs(wave)
-                } else {
-                    0.18f + (i % 4) * 0.08f
+                val factor = when {
+                    animateBars && visualizerBands.size >= WAVEFORM_BAR_COUNT ->
+                        visualizerBands[i].coerceIn(0.10f, 1.0f)
+                    animateBars -> {
+                        val wave = sin(phase + i * 0.55f) * 0.5f + 0.5f
+                        0.22f + 0.78f * abs(wave)
+                    }
+                    else -> 0.14f + (i % 4) * 0.05f
                 }
                 val barHeight = (size.height * factor).coerceAtLeast(tipHeight * 2f)
                 val x = i * (barWidth + gap)

@@ -11,6 +11,7 @@ import com.handterminal.launcher.data.apps.AppRepository
 import com.handterminal.launcher.data.apps.IconPackInfo
 import com.handterminal.launcher.data.apps.IconPackParser
 import com.handterminal.launcher.data.apps.IconProcessor
+import com.handterminal.launcher.data.comms.AudioVisualizerMonitor
 import com.handterminal.launcher.data.comms.NotificationBridge
 import com.handterminal.launcher.data.map.LocationFix
 import com.handterminal.launcher.data.map.LocationProvider
@@ -79,6 +80,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     val weatherRepository = WeatherRepository(settingsStore)
     val locationProvider = LocationProvider(appContext)
     val quickToggleController = QuickToggleController(appContext)
+    val audioVisualizerMonitor = AudioVisualizerMonitor(appContext)
 
     private val navState = MutableStateFlow(LauncherUiState())
     private val notificationGranted = MutableStateFlow(
@@ -165,7 +167,10 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         systemFlow,
         permissionAndConfigFlow,
         _focusTimer,
-    ) { nav, sys, cfg, timer ->
+        combine(audioVisualizerMonitor.bands, audioVisualizerMonitor.hasPermission) { bands, visOk ->
+            bands to visOk
+        },
+    ) { nav, sys, cfg, timer, (visBands, visOk) ->
         val filtered = getFilteredApps(
             apps = cfg.apps,
             hiddenPackages = cfg.settings.hiddenPackages,
@@ -217,6 +222,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             homeMapBackdrop = cfg.settings.homeMapBackdrop,
             locationPermissionGranted = cfg.locOk,
             accessibilityEnabled = cfg.a11yOk,
+            visualizerBands = visBands,
+            audioVisualizerPermissionGranted = visOk,
             focusTimer = timer,
             settings = cfg.settings,
         )
@@ -247,6 +254,25 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             MapStyleConfig.ensureInitialized(appContext)
         }
         observeNavLocationStream()
+        observeAudioVisualizer()
+    }
+
+    private fun observeAudioVisualizer() {
+        viewModelScope.launch {
+            combine(
+                _isForeground,
+                NotificationBridge.mediaState,
+                audioVisualizerMonitor.hasPermission,
+            ) { foreground, media, hasPerm ->
+                foreground && media?.isPlaying == true && hasPerm
+            }.distinctUntilChanged().collect { shouldRun ->
+                if (shouldRun) {
+                    audioVisualizerMonitor.start()
+                } else {
+                    audioVisualizerMonitor.stop()
+                }
+            }
+        }
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -284,6 +310,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         _isForeground.value = false
         deviceStatusMonitor.stop()
         quickToggleController.stop()
+        audioVisualizerMonitor.stop()
     }
 
     /** Releases icon and bitmap caches when the OS signals memory trim thresholds. */
@@ -295,6 +322,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun refreshPermissions() {
         notificationGranted.value = NotificationBridge.isNotificationAccessGranted(appContext)
         NotificationBridge.ensureListenerBound(appContext)
+        audioVisualizerMonitor.refreshPermission()
         locationGranted.value = locationProvider.hasLocationPermission()
         accessibilityGranted.value = TerminalAccessibilityService.isEnabled(appContext)
         quickToggleController.refresh()
@@ -824,6 +852,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     override fun onCleared() {
         deviceStatusMonitor.stop()
         quickToggleController.stop()
+        audioVisualizerMonitor.stop()
         appRepository.stop()
         super.onCleared()
     }

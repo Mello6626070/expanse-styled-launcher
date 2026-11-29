@@ -160,6 +160,7 @@ class MainActivity : ComponentActivity() {
                     onRequestBluetoothAccess = ::requestBluetoothPermission,
                     onRequestLocationAccess = ::requestLocationPermissions,
                     onRequestAccessibilityAccess = viewModel.quickToggleController::openAccessibilitySettings,
+                    onRequestAudioVisualizerAccess = ::requestAudioVisualizerPermission,
                     onOpenDefaultLauncher = viewModel.quickToggleController::openDefaultLauncherSettings,
                     getCachedIcon = viewModel::getCachedIcon,
                     loadIcon = viewModel::loadIcon,
@@ -261,6 +262,10 @@ class MainActivity : ComponentActivity() {
                 Manifest.permission.ACCESS_COARSE_LOCATION,
             ),
         )
+    }
+
+    private fun requestAudioVisualizerPermission() {
+        permissionLauncher.launch(arrayOf(Manifest.permission.RECORD_AUDIO))
     }
 
     companion object {

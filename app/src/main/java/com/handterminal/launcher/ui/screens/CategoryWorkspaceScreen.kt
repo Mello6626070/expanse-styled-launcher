@@ -69,6 +69,7 @@ fun CategoryWorkspaceScreen(
     onDismissNotification: (String) -> Unit,
     onOpenNotification: (NotificationItem) -> Unit,
     onRequestNotificationAccess: () -> Unit,
+    onRequestAudioVisualizerAccess: () -> Unit = {},
     onMediaPrevious: () -> Unit,
     onMediaPlayPause: () -> Unit,
     onMediaNext: () -> Unit,
@@ -225,6 +226,9 @@ fun CategoryWorkspaceScreen(
                             onPrevious = onMediaPrevious,
                             onPlayPause = onMediaPlayPause,
                             onNext = onMediaNext,
+                            visualizerBands = uiState.visualizerBands,
+                            visualizerPermissionGranted = uiState.audioVisualizerPermissionGranted,
+                            onRequestVisualizerAccess = onRequestAudioVisualizerAccess,
                         )
                     } else if (category.id != com.handterminal.launcher.domain.model.DefaultCategories.HOME_ID) {
                         ChamferCard(
