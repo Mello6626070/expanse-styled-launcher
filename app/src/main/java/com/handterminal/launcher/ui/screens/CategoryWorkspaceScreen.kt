@@ -68,6 +68,7 @@ fun CategoryWorkspaceScreen(
     onExpandNotifications: () -> Unit,
     onDismissNotification: (String) -> Unit,
     onOpenNotification: (NotificationItem) -> Unit,
+    onRequestNotificationAccess: () -> Unit,
     onMediaPrevious: () -> Unit,
     onMediaPlayPause: () -> Unit,
     onMediaNext: () -> Unit,
@@ -174,12 +175,26 @@ fun CategoryWorkspaceScreen(
                             )
                         },
                     ) {
-                        NotificationRowsBlock(
-                            items = uiState.notifications.take(3),
-                            emptyText = "NO ACTIVE ALERTS",
-                            onOpen = onOpenNotification,
-                            onDismiss = onDismissNotification,
-                        )
+                        if (!uiState.notificationAccessGranted) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                BasicText(
+                                    text = "NOTIFICATION ACCESS REQUIRED",
+                                    style = typography.ticker.copy(color = palette.secondaryText),
+                                )
+                                TerminalChip(label = "GRANT", active = true, onClick = onRequestNotificationAccess)
+                            }
+                        } else {
+                            NotificationRowsBlock(
+                                items = uiState.notifications.take(3),
+                                emptyText = "NO ACTIVE ALERTS",
+                                onOpen = onOpenNotification,
+                                onDismiss = onDismissNotification,
+                            )
+                        }
                     }
                 }
 

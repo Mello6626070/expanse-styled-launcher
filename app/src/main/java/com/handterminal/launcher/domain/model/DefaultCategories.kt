@@ -22,6 +22,7 @@ object DefaultCategories {
                 CategoryModule.CLOCK_HEADER,
                 CategoryModule.DEVICE_TELEMETRY,
                 CategoryModule.PRIORITY_ALERTS,
+                CategoryModule.ACTIVE_MEDIA,
                 CategoryModule.PINNED_APPS,
             ),
             railItems = listOf(

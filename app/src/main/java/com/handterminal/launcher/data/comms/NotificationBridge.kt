@@ -1,14 +1,22 @@
 package com.handterminal.launcher.data.comms
 
+import android.app.ActivityOptions
 import android.app.Notification
 import android.app.PendingIntent
+import android.app.RemoteInput
 import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
 import android.media.MediaMetadata
 import android.media.session.MediaController
+import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
+import android.os.Build
+import android.os.Bundle
 import android.os.Process
 import android.provider.Settings
+import android.service.notification.NotificationListenerService
+import android.util.Log
 import com.handterminal.launcher.domain.model.MediaState
 import com.handterminal.launcher.domain.model.NotificationItem
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -16,11 +24,19 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.util.concurrent.ConcurrentHashMap
 
+/** Stored pending action and remote input metadata needed to reply to a notification. */
+data class NotificationReplyAction(
+    val actionIntent: PendingIntent,
+    val remoteInputs: List<RemoteInput>,
+    val resultKey: String,
+)
+
 /**
  * Singleton state bridge populated by [TerminalNotificationListener] for active notifications,
  * content intents, and active [MediaController] transport sessions.
  */
 object NotificationBridge {
+    private const val TAG = "NotificationBridge"
     private val _notifications = MutableStateFlow<List<NotificationItem>>(emptyList())
     val notifications: StateFlow<List<NotificationItem>> = _notifications.asStateFlow()
 
@@ -31,6 +47,7 @@ object NotificationBridge {
     val listenerConnected: StateFlow<Boolean> = _listenerConnected.asStateFlow()
 
     private val contentIntents = ConcurrentHashMap<String, PendingIntent>()
+    private val replyActions = ConcurrentHashMap<String, NotificationReplyAction>()
     private var activeListener: TerminalNotificationListener? = null
     private var activeMediaController: MediaController? = null
 
@@ -39,6 +56,8 @@ object NotificationBridge {
     private var testPlayPauseHandler: (() -> Unit)? = null
     private var testNextHandler: (() -> Unit)? = null
     private var testPreviousHandler: (() -> Unit)? = null
+    private var testOpenHandler: ((String) -> Boolean)? = null
+    private var testReplyHandler: ((String, String) -> Boolean)? = null
 
     /** Returns true when Notification Listener access is enabled for [TerminalNotificationListener]. */
     fun isNotificationAccessGranted(context: Context): Boolean {
@@ -51,6 +70,27 @@ object NotificationBridge {
         return enabled.split(':').any { token ->
             token.equals(component.flattenToString(), ignoreCase = true) ||
                 token.equals(component.flattenToShortString(), ignoreCase = true)
+        }
+    }
+
+    /**
+     * Requests system rebind for [TerminalNotificationListener] when permission is granted
+     * but the listener is not yet connected, and samples active media sessions as fallback.
+     */
+    fun ensureListenerBound(context: Context) {
+        if (!isNotificationAccessGranted(context)) return
+        val component = ComponentName(context, TerminalNotificationListener::class.java)
+        if (!_listenerConnected.value) {
+            runCatching { NotificationListenerService.requestRebind(component) }
+            val msm = context.getSystemService(MediaSessionManager::class.java)
+            val controllers = runCatching { msm?.getActiveSessions(component) }.getOrNull().orEmpty()
+            if (controllers.isNotEmpty()) {
+                val preferred = controllers.firstOrNull {
+                    val s = it.playbackState?.state
+                    s == PlaybackState.STATE_PLAYING || s == PlaybackState.STATE_BUFFERING
+                } ?: controllers.firstOrNull()
+                updateMediaController(preferred)
+            }
         }
     }
 
@@ -79,11 +119,21 @@ object NotificationBridge {
     fun updateActiveNotifications(
         items: List<NotificationItem>,
         intents: Map<String, PendingIntent> = emptyMap(),
+        replies: Map<String, NotificationReplyAction> = emptyMap(),
     ) {
-        _notifications.value = items.sortedByDescending { it.timestampMs }
-        val activeKeys = items.mapTo(HashSet(items.size)) { it.key }
+        val sorted = items.sortedByDescending { it.timestampMs }
+        val current = _notifications.value
+        if (current.size == sorted.size && current == sorted) {
+            contentIntents.putAll(intents)
+            replyActions.putAll(replies)
+            return
+        }
+        _notifications.value = sorted
+        val activeKeys = sorted.mapTo(HashSet(sorted.size)) { it.key }
         contentIntents.keys.retainAll(activeKeys)
+        replyActions.keys.retainAll(activeKeys)
         intents.forEach { (key, intent) -> contentIntents[key] = intent }
+        replies.forEach { (key, reply) -> replyActions[key] = reply }
     }
 
     /** Updates tracked [MediaState] and active [MediaController] reference. */
@@ -102,6 +152,7 @@ object NotificationBridge {
         testCancelHandler?.invoke(key)
         runCatching { activeListener?.cancelNotification(key) }
         contentIntents.remove(key)
+        replyActions.remove(key)
         _notifications.value = _notifications.value.filterNot { it.key == key }
     }
 
@@ -110,15 +161,97 @@ object NotificationBridge {
         testCancelAllHandler?.invoke()
         runCatching { activeListener?.cancelAllNotifications() }
         contentIntents.clear()
+        replyActions.clear()
         _notifications.value = emptyList()
     }
 
-    /** Fires the stored [PendingIntent] for [key] if present. */
-    fun openNotification(key: String): Boolean {
-        val pendingIntent = contentIntents[key] ?: return false
+    /** Fires the stored [PendingIntent] for [key] if present, or launches the target app. */
+    fun openNotification(
+        key: String,
+        context: Context? = null,
+        packageName: String? = null,
+    ): Boolean {
+        testOpenHandler?.let { return it.invoke(key) }
+        val pendingIntent = contentIntents[key]
+        var launched = false
+        if (pendingIntent != null) {
+            launched = runCatching {
+                val senderContext = activeListener ?: context
+                if (senderContext != null) {
+                    val options = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE && pendingIntent.isActivity) {
+                        ActivityOptions.makeBasic()
+                            .setPendingIntentBackgroundActivityStartMode(ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED)
+                            .toBundle()
+                    } else {
+                        null
+                    }
+                    if (options != null) {
+                        pendingIntent.send(senderContext, 0, null, null, null, null, options)
+                    } else {
+                        pendingIntent.send()
+                    }
+                } else {
+                    pendingIntent.send()
+                }
+                true
+            }.onFailure { err ->
+                Log.w(TAG, "openNotification pendingIntent failed for key=$key", err)
+            }.getOrDefault(false)
+        }
+        if (!launched && context != null && !packageName.isNullOrBlank()) {
+            val launchIntent = context.packageManager.getLaunchIntentForPackage(packageName)
+            if (launchIntent != null) {
+                launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                launched = runCatching {
+                    context.startActivity(launchIntent)
+                    true
+                }.onFailure { err ->
+                    Log.w(TAG, "openNotification fallback launch failed for pkg=$packageName", err)
+                }.getOrDefault(false)
+            }
+        }
+        return launched
+    }
+
+    /** Delivers [replyText] to the notification's [RemoteInput] action. */
+    fun sendReply(
+        context: Context,
+        key: String,
+        replyText: String,
+    ): Boolean {
+        testReplyHandler?.let { return it.invoke(key, replyText) }
+        val replyAction = replyActions[key]
+        if (replyAction == null) {
+            Log.w(TAG, "sendReply missing reply action for key=$key")
+            return false
+        }
+        val senderContext = activeListener ?: context
         return runCatching {
-            pendingIntent.send()
+            val intent = Intent().addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
+            val bundle = Bundle()
+            bundle.putCharSequence(replyAction.resultKey, replyText)
+            RemoteInput.addResultsToIntent(replyAction.remoteInputs.toTypedArray(), intent, bundle)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                RemoteInput.setResultsSource(intent, RemoteInput.SOURCE_FREE_FORM_INPUT)
+            }
+            val pendingIntent = replyAction.actionIntent
+            val isActivity = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && pendingIntent.isActivity
+            val options = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE && isActivity) {
+                ActivityOptions.makeBasic()
+                    .setPendingIntentBackgroundActivityStartMode(ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED)
+                    .toBundle()
+            } else {
+                null
+            }
+            if (options != null) {
+                pendingIntent.send(senderContext, 0, intent, null, null, null, options)
+            } else {
+                pendingIntent.send(senderContext, 0, intent)
+            }
+            Log.d(TAG, "sendReply dispatched for key=$key resultKey=${replyAction.resultKey}")
             true
+        }.onFailure { err ->
+            Log.e(TAG, "sendReply failed for key=$key", err)
         }.getOrDefault(false)
     }
 
@@ -186,6 +319,14 @@ object NotificationBridge {
         testCancelAllHandler = onCancelAll
     }
 
+    internal fun setOpenHandlerForTest(onOpen: (String) -> Boolean) {
+        testOpenHandler = onOpen
+    }
+
+    internal fun setReplyHandlerForTest(onReply: (String, String) -> Boolean) {
+        testReplyHandler = onReply
+    }
+
     internal fun setMediaHandlersForTest(
         onPlayPause: () -> Unit,
         onNext: () -> Unit,
@@ -201,6 +342,7 @@ object NotificationBridge {
         _mediaState.value = null
         _listenerConnected.value = false
         contentIntents.clear()
+        replyActions.clear()
         activeListener = null
         activeMediaController = null
         testCancelHandler = null
@@ -208,5 +350,7 @@ object NotificationBridge {
         testPlayPauseHandler = null
         testNextHandler = null
         testPreviousHandler = null
+        testOpenHandler = null
+        testReplyHandler = null
     }
 }

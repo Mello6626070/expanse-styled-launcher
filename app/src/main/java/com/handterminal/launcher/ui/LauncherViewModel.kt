@@ -294,6 +294,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     /** Re-samples optional permission flags after returning from system settings or runtime dialogs. */
     fun refreshPermissions() {
         notificationGranted.value = NotificationBridge.isNotificationAccessGranted(appContext)
+        NotificationBridge.ensureListenerBound(appContext)
         locationGranted.value = locationProvider.hasLocationPermission()
         accessibilityGranted.value = TerminalAccessibilityService.isEnabled(appContext)
         quickToggleController.refresh()
