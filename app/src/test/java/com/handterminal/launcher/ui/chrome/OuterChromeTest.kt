@@ -228,11 +228,8 @@ class OuterChromeTest {
         composeRule.onNodeWithTag("vertical_edge_ticker").performClick()
         assertTrue(weatherTickerTapped)
 
-        composeRule.onNodeWithContentDescription("PHONE").performClick()
-        assertTrue(leftDockTapped)
-
-        composeRule.onNodeWithContentDescription("CAMERA").performClick()
-        assertTrue(rightDockTapped)
+        composeRule.onNodeWithTag("dock_left_ring").assertDoesNotExist()
+        composeRule.onNodeWithTag("dock_right_ring").assertDoesNotExist()
 
         composeRule.onNodeWithTag("thumbstick_nub").performClick()
         assertTrue(events.contains(ThumbstickEvent.Tap))

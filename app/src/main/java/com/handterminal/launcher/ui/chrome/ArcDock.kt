@@ -289,29 +289,13 @@ fun ArcDock(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = 10.dp, bottom = 96.dp),
-            horizontalArrangement = Arrangement.spacedBy(24.dp, Alignment.CenterHorizontally),
+                .padding(top = 26.dp, bottom = 80.dp),
+            horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            DockShortcutRing(
-                action = leftAction,
-                onClick = onLeftDockClick,
-                modifier = Modifier
-                    .offset(y = 8.dp)
-                    .testTag("dock_left_ring"),
-            )
-
             ThumbstickNub(
                 onEvent = onEvent,
                 modifier = Modifier.testTag("thumbstick_nub"),
-            )
-
-            DockShortcutRing(
-                action = rightAction,
-                onClick = onRightDockClick,
-                modifier = Modifier
-                    .offset(y = 8.dp)
-                    .testTag("dock_right_ring"),
             )
         }
     }
