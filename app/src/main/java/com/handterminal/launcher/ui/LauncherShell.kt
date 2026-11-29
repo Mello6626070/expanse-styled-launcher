@@ -14,7 +14,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.unit.dp
+import com.handterminal.launcher.domain.model.AppEntry
 import com.handterminal.launcher.domain.model.DefaultCategories
 import com.handterminal.launcher.domain.model.LauncherTool
 import com.handterminal.launcher.domain.model.LauncherUiState
@@ -42,6 +44,8 @@ fun LauncherShell(
     onRightDockClick: () -> Unit,
     onToggleWeatherTicker: () -> Unit,
     modifier: Modifier = Modifier,
+    getCachedIcon: (AppEntry) -> ImageBitmap? = { null },
+    loadIcon: suspend (AppEntry) -> ImageBitmap? = { null },
     backdropContent: @Composable () -> Unit = {},
     centerContent: @Composable (Modifier) -> Unit,
 ) {
@@ -99,6 +103,9 @@ fun LauncherShell(
                         onActivateRailItem = { item ->
                             onEvent(ThumbstickEvent.ActivateRailItem(item))
                         },
+                        apps = uiState.apps,
+                        getCachedIcon = getCachedIcon,
+                        loadIcon = loadIcon,
                     )
 
                     Box(

@@ -174,6 +174,8 @@ class MainActivity : ComponentActivity() {
                 onLeftDockClick = viewModel::onLeftDockClick,
                 onRightDockClick = viewModel::onRightDockClick,
                 onToggleWeatherTicker = viewModel::onToggleWeatherTicker,
+                getCachedIcon = viewModel::getCachedIcon,
+                loadIcon = viewModel::loadIcon,
                 backdropContent = {
                     if (uiState.activeCategoryId == com.handterminal.launcher.domain.model.DefaultCategories.HOME_ID && uiState.homeMapBackdrop && !settingsOpen) {
                         HomeMapBackdrop(locationFix = locationFix)

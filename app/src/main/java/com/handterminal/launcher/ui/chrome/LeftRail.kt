@@ -6,6 +6,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -21,12 +22,18 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -37,6 +44,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.handterminal.launcher.domain.model.AppEntry
 import com.handterminal.launcher.domain.model.FocusZone
 import com.handterminal.launcher.domain.model.LauncherTool
 import com.handterminal.launcher.domain.model.RailItem
@@ -56,6 +64,9 @@ fun LeftRail(
     sidebarsOpen: Boolean,
     onActivateRailItem: (RailItem) -> Unit,
     modifier: Modifier = Modifier,
+    apps: List<AppEntry> = emptyList(),
+    getCachedIcon: (AppEntry) -> ImageBitmap? = { null },
+    loadIcon: suspend (AppEntry) -> ImageBitmap? = { null },
 ) {
     val palette = TerminalTheme.palette
     val typography = TerminalTheme.typography
@@ -115,15 +126,41 @@ fun LeftRail(
                         }
 
                         if (item is RailItem.LaunchApp || item is RailItem.LaunchShortcut) {
-                            val badge = item.label.trim().take(2).uppercase().ifBlank { "AP" }
-                            BasicText(
-                                text = badge,
-                                style = typography.ticker.copy(
-                                    fontSize = 10.sp,
-                                    lineHeight = 11.sp,
-                                    color = iconColor,
-                                ),
-                            )
+                            val pkg = when (item) {
+                                is RailItem.LaunchApp -> item.packageName
+                                is RailItem.LaunchShortcut -> item.packageName
+                                else -> ""
+                            }
+                            val act = if (item is RailItem.LaunchApp) item.activityName else ""
+                            val targetApp = remember(pkg, act, apps) {
+                                apps.firstOrNull { it.packageName == pkg }
+                                    ?: AppEntry(packageName = pkg, activityName = act, label = item.label)
+                            }
+                            var icon by remember(targetApp.packageName, targetApp.activityName) {
+                                mutableStateOf(getCachedIcon(targetApp))
+                            }
+                            LaunchedEffect(targetApp.packageName, targetApp.activityName) {
+                                if (icon == null) {
+                                    icon = loadIcon(targetApp)
+                                }
+                            }
+                            if (icon != null) {
+                                Image(
+                                    bitmap = icon!!,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(22.dp),
+                                )
+                            } else {
+                                val badge = item.label.trim().take(2).uppercase().ifBlank { "AP" }
+                                BasicText(
+                                    text = badge,
+                                    style = typography.ticker.copy(
+                                        fontSize = 10.sp,
+                                        lineHeight = 11.sp,
+                                        color = iconColor,
+                                    ),
+                                )
+                            }
                         }
                     }
 
