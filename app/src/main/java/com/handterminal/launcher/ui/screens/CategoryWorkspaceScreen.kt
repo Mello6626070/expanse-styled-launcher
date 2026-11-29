@@ -94,13 +94,14 @@ fun CategoryWorkspaceScreen(
     val scrollState = rememberScrollState()
     var assigningApp by remember { mutableStateOf<AppEntry?>(null) }
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .testTag("category_workspace_${category.id}")
-            .verticalScroll(scrollState),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
+    Box(modifier = modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .testTag("category_workspace_${category.id}")
+                .verticalScroll(scrollState),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -370,20 +371,30 @@ fun CategoryWorkspaceScreen(
                 CategoryModule.NAV_MAP -> Unit
             }
         }
-    }
+        }
 
-    assigningApp?.let { app ->
-        val assigned = AppCategoryClassifier.categoriesFor(app, uiState.settings.appCategoryOverrides)
-        AppCategoryAssignDialog(
-            app = app,
-            categories = uiState.settings.categories,
-            assignedIds = assigned,
-            onToggleCategory = { catId ->
-                val next = if (catId in assigned) assigned - catId else assigned + catId
-                onSetAppCategories(app.packageName, next)
-            },
-            onDismiss = { assigningApp = null },
-        )
+        assigningApp?.let { app ->
+            val assigned = AppCategoryClassifier.categoriesFor(app, uiState.settings.appCategoryOverrides)
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(palette.baseSurface.copy(alpha = 0.80f))
+                    .clickable(onClick = { assigningApp = null })
+                    .padding(16.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                AppCategoryAssignDialog(
+                    app = app,
+                    categories = uiState.settings.categories,
+                    assignedIds = assigned,
+                    onToggleCategory = { catId ->
+                        val next = if (catId in assigned) assigned - catId else assigned + catId
+                        onSetAppCategories(app.packageName, next)
+                    },
+                    onDismiss = { assigningApp = null },
+                )
+            }
+        }
     }
 }
 

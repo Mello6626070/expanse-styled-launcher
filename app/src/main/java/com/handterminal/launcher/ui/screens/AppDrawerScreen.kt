@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
@@ -30,6 +31,7 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -640,86 +642,96 @@ private fun AppActionSheet(
                     onClick = {},
                 ),
         ) {
-            BasicText(
-                text = app.packageName,
-                style = typography.monoLabel,
-                softWrap = true,
-            )
-
-            Spacer(modifier = Modifier.height(10.dp))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
             ) {
-                ActionChip(
-                    label = "LEFT DOCK",
-                    onClick = onPinLeftDock,
-                    accent = true,
-                    modifier = Modifier.weight(1f),
-                )
-                ActionChip(
-                    label = "RIGHT DOCK",
-                    onClick = onPinRightDock,
-                    accent = true,
-                    modifier = Modifier.weight(1f),
-                )
-            }
-
-            if (app.shortcuts.isNotEmpty()) {
-                Spacer(modifier = Modifier.height(10.dp))
                 BasicText(
-                    text = "SHORTCUTS",
-                    style = typography.sectionHeader,
+                    text = app.packageName,
+                    style = typography.monoLabel,
+                    softWrap = true,
                 )
-                Spacer(modifier = Modifier.height(4.dp))
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    app.shortcuts.forEach { shortcut ->
-                        SheetRowButton(
-                            label = shortcut.shortLabel.uppercase(),
-                            trailing = ">",
-                            onClick = { onLaunchShortcut(shortcut) },
-                        )
-                    }
-                }
-            }
 
-            Spacer(modifier = Modifier.height(10.dp))
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                SheetRowButton(
-                    label = if (isHidden) "UNHIDE FROM DRAWER" else "HIDE FROM DRAWER",
-                    trailing = if (isHidden) "[SHOW]" else "[HIDE]",
-                    onClick = onToggleHide,
-                )
-                SheetRowButton(
-                    label = "APP INFO",
-                    trailing = ">",
-                    onClick = onOpenAppInfo,
-                )
-                if (!app.isSystemApp) {
-                    SheetRowButton(
-                        label = "UNINSTALL",
-                        trailing = "[DEL]",
-                        tint = palette.alert,
-                        onClick = onUninstall,
+                Spacer(modifier = Modifier.height(10.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    ActionChip(
+                        label = "LEFT DOCK",
+                        onClick = onPinLeftDock,
+                        accent = true,
+                        modifier = Modifier.weight(1f),
+                    )
+                    ActionChip(
+                        label = "RIGHT DOCK",
+                        onClick = onPinRightDock,
+                        accent = true,
+                        modifier = Modifier.weight(1f),
                     )
                 }
-                if (categories.isNotEmpty()) {
+
+                if (app.shortcuts.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(10.dp))
                     BasicText(
-                        text = "CATEGORIES",
+                        text = "SHORTCUTS",
                         style = typography.sectionHeader,
                     )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        categories.filter { it.id != "home" }.take(4).forEach { cat ->
-                            ActionChip(
-                                label = cat.label,
-                                onClick = { onToggleCategory(cat.id) },
-                                accent = cat.id in assignedCategoryIds,
-                                modifier = Modifier.weight(1f),
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        app.shortcuts.forEach { shortcut ->
+                            SheetRowButton(
+                                label = shortcut.shortLabel.uppercase(),
+                                trailing = ">",
+                                onClick = { onLaunchShortcut(shortcut) },
                             )
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    SheetRowButton(
+                        label = if (isHidden) "UNHIDE FROM DRAWER" else "HIDE FROM DRAWER",
+                        trailing = if (isHidden) "[SHOW]" else "[HIDE]",
+                        onClick = onToggleHide,
+                    )
+                    SheetRowButton(
+                        label = "APP INFO",
+                        trailing = ">",
+                        onClick = onOpenAppInfo,
+                    )
+                    if (!app.isSystemApp) {
+                        SheetRowButton(
+                            label = "UNINSTALL",
+                            trailing = "[DEL]",
+                            tint = palette.alert,
+                            onClick = onUninstall,
+                        )
+                    }
+                    if (categories.isNotEmpty()) {
+                        Spacer(modifier = Modifier.height(4.dp))
+                        BasicText(
+                            text = "CATEGORIES",
+                            style = typography.sectionHeader,
+                        )
+                        categories.filter { it.id != "home" }.chunked(3).forEach { rowCats ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                rowCats.forEach { cat ->
+                                    ActionChip(
+                                        label = cat.label,
+                                        onClick = { onToggleCategory(cat.id) },
+                                        accent = cat.id in assignedCategoryIds,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                }
+                                repeat(3 - rowCats.size) {
+                                    Spacer(modifier = Modifier.weight(1f))
+                                }
+                            }
                         }
                     }
                 }
