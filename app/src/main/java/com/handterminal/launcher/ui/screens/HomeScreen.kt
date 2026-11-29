@@ -303,7 +303,7 @@ fun HomeScreen(
 }
 
 @Composable
-private fun HomeNotificationSummaryRow(
+internal fun HomeNotificationSummaryRow(
     item: NotificationItem,
     onOpen: () -> Unit,
     onDismiss: () -> Unit,

@@ -68,6 +68,7 @@ fun CategoryWorkspaceScreen(
     onExpandNotifications: () -> Unit,
     onDismissNotification: (String) -> Unit,
     onOpenNotification: (NotificationItem) -> Unit,
+    onReplyNotification: (String, String) -> Boolean = { _, _ -> true },
     onRequestNotificationAccess: () -> Unit,
     onRequestAudioVisualizerAccess: () -> Unit = {},
     onMediaPrevious: () -> Unit,
@@ -196,6 +197,7 @@ fun CategoryWorkspaceScreen(
                                 emptyText = "NO ACTIVE ALERTS",
                                 onOpen = onOpenNotification,
                                 onDismiss = onDismissNotification,
+                                onReply = onReplyNotification,
                             )
                         }
                     }
@@ -208,12 +210,27 @@ fun CategoryWorkspaceScreen(
                             TerminalChip(label = "ALL >", onClick = onExpandNotifications)
                         },
                     ) {
-                        NotificationRowsBlock(
-                            items = uiState.categoryNotifications.take(5),
-                            emptyText = "NO ${category.label.uppercase()} ALERTS",
-                            onOpen = onOpenNotification,
-                            onDismiss = onDismissNotification,
-                        )
+                        if (!uiState.notificationAccessGranted) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                BasicText(
+                                    text = "NOTIFICATION ACCESS REQUIRED",
+                                    style = typography.ticker.copy(color = palette.secondaryText),
+                                )
+                                TerminalChip(label = "GRANT", active = true, onClick = onRequestNotificationAccess)
+                            }
+                        } else {
+                            NotificationRowsBlock(
+                                items = uiState.categoryNotifications.take(8),
+                                emptyText = "NO ${category.label.uppercase()} ALERTS",
+                                onOpen = onOpenNotification,
+                                onDismiss = onDismissNotification,
+                                onReply = onReplyNotification,
+                            )
+                        }
                     }
                 }
 
@@ -404,6 +421,7 @@ private fun NotificationRowsBlock(
     emptyText: String,
     onOpen: (NotificationItem) -> Unit,
     onDismiss: (String) -> Unit,
+    onReply: (String, String) -> Boolean,
 ) {
     val palette = TerminalTheme.palette
     val typography = TerminalTheme.typography
@@ -416,28 +434,12 @@ private fun NotificationRowsBlock(
     }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         items.forEach { item ->
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable(role = Role.Button) { onOpen(item) },
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    BasicText(
-                        text = item.appLabel.uppercase(),
-                        style = typography.ticker.copy(color = palette.accent),
-                        maxLines = 1,
-                    )
-                    BasicText(
-                        text = item.title.ifBlank { item.text },
-                        style = typography.body.copy(color = palette.primaryText, fontSize = 11.sp),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                TerminalChip(label = "CLR", onClick = { onDismiss(item.key) })
-            }
+            HomeNotificationSummaryRow(
+                item = item,
+                onOpen = { onOpen(item) },
+                onDismiss = { onDismiss(item.key) },
+                onReply = { text -> onReply(item.key, text) },
+            )
         }
     }
 }
