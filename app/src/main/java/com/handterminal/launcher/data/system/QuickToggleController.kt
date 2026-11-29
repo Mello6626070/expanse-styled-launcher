@@ -120,6 +120,14 @@ class QuickToggleController(
             ) == 1
         }.getOrDefault(true)
 
+        val timeoutMs = runCatching {
+            Settings.System.getInt(
+                context.contentResolver,
+                Settings.System.SCREEN_OFF_TIMEOUT,
+                30_000,
+            )
+        }.getOrDefault(30_000)
+
         val channel = _controlsState.value.volumeChannel
         val volumePct = readVolumePercent(channel)
 
@@ -155,6 +163,7 @@ class QuickToggleController(
                 dndEnabled = dndEnabled,
                 soundMode = soundMode,
                 autoRotate = autoRotate,
+                screenTimeoutLabel = formatTimeoutLabel(timeoutMs),
                 writeSettingsPermissionMissing = !canWrite,
                 dndPermissionMissing = !dndGranted,
                 bluetoothPermissionMissing = !btGranted,
@@ -305,6 +314,57 @@ class QuickToggleController(
         }
     }
 
+    /** Cycles screen sleep timeout across 15s, 30s, 1m, 2m, and 5m. */
+    fun cycleScreenTimeout() {
+        if (!Settings.System.canWrite(context)) {
+            _controlsState.update { it.copy(writeSettingsPermissionMissing = true) }
+            return
+        }
+        val currentMs = runCatching {
+            Settings.System.getInt(context.contentResolver, Settings.System.SCREEN_OFF_TIMEOUT, 30_000)
+        }.getOrDefault(30_000)
+        val presets = listOf(15_000, 30_000, 60_000, 120_000, 300_000)
+        val nextIdx = (presets.indexOfFirst { it >= currentMs }.let { if (it < 0) 0 else it + 1 }) % presets.size
+        val nextMs = presets[nextIdx]
+        runCatching {
+            Settings.System.putInt(context.contentResolver, Settings.System.SCREEN_OFF_TIMEOUT, nextMs)
+        }
+        _controlsState.update {
+            it.copy(screenTimeoutLabel = formatTimeoutLabel(nextMs), writeSettingsPermissionMissing = false)
+        }
+    }
+
+    fun openLocationSettings() = launchSettingsAction(Settings.ACTION_LOCATION_SOURCE_SETTINGS)
+
+    fun openBatterySaverSettings() = launchSettingsAction(Settings.ACTION_BATTERY_SAVER_SETTINGS)
+
+    fun openAirplaneSettings() = launchSettingsAction(Settings.ACTION_AIRPLANE_MODE_SETTINGS)
+
+    fun openHotspotSettings() {
+        val tether = Intent().apply {
+            setClassName("com.android.settings", "com.android.settings.TetherSettings")
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        if (!runCatching { context.startActivity(tether); true }.getOrDefault(false)) {
+            launchSettingsAction(Settings.ACTION_WIRELESS_SETTINGS)
+        }
+    }
+
+    fun openDisplaySettings() = launchSettingsAction(Settings.ACTION_DISPLAY_SETTINGS)
+
+    fun openSystemSettings() = launchSettingsAction(Settings.ACTION_SETTINGS)
+
+    private fun launchSettingsAction(action: String) {
+        runCatching {
+            context.startActivity(Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
+    }
+
+    private fun formatTimeoutLabel(ms: Int): String = when {
+        ms >= 60_000 -> "${ms / 60_000}M"
+        else -> "${(ms / 1000).coerceAtLeast(1)}S"
+    }
+
     /** Opens Android's inline Internet connectivity panel, falling back to Wi-Fi settings. */
     fun openInternetPanel() {
         val panelIntent = Intent(Settings.Panel.ACTION_INTERNET_CONNECTIVITY)
@@ -430,7 +490,7 @@ class QuickToggleController(
                 val wifiInfo = caps.transportInfo as? WifiInfo
                 val ssid = wifiInfo?.ssid?.removeSurrounding("\"")?.trim()
                 if (!ssid.isNullOrBlank() && ssid != "<unknown ssid>") {
-                    "WI-FI // ${ssid.uppercase()}"
+                    "WI-FI · ${ssid.uppercase()}"
                 } else {
                     "WI-FI"
                 }
@@ -460,7 +520,7 @@ class QuickToggleController(
 
         if (a2dpConnected || headsetConnected) {
             queryConnectedAudioDeviceName(adapter)
-            return connectedBtAudioName?.let { "ON // ${it.uppercase()}" } ?: "ON // AUDIO CONNECTED"
+            return connectedBtAudioName?.let { "ON · ${it.uppercase()}" } ?: "ON · AUDIO CONNECTED"
         }
         connectedBtAudioName = null
         return "ON"
@@ -478,7 +538,7 @@ class QuickToggleController(
                         }.getOrNull()
                         if (!name.isNullOrBlank()) {
                             connectedBtAudioName = name
-                            _controlsState.update { it.copy(bluetoothSummary = "ON // ${name.uppercase()}") }
+                            _controlsState.update { it.copy(bluetoothSummary = "ON · ${name.uppercase()}") }
                         }
                         runCatching { adapter.closeProfileProxy(profile, proxy) }
                     }

@@ -277,6 +277,7 @@ data class ControlsState(
     val dndEnabled: Boolean = false,
     val soundMode: SoundMode = SoundMode.SOUND,
     val autoRotate: Boolean = true,
+    val screenTimeoutLabel: String = "30S",
     val writeSettingsPermissionMissing: Boolean = false,
     val dndPermissionMissing: Boolean = false,
     val bluetoothPermissionMissing: Boolean = false,

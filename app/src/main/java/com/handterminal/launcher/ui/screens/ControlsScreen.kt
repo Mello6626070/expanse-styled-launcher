@@ -33,6 +33,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.handterminal.launcher.domain.model.FocusZone
 import com.handterminal.launcher.domain.model.LauncherUiState
 import com.handterminal.launcher.ui.chrome.ChamferCard
@@ -64,6 +65,13 @@ fun ControlsScreen(
     onRequestDndAccess: () -> Unit,
     onRequestBluetoothAccess: () -> Unit,
     modifier: Modifier = Modifier,
+    onCycleScreenTimeout: () -> Unit = {},
+    onOpenLocationSettings: () -> Unit = {},
+    onOpenBatterySaverSettings: () -> Unit = {},
+    onOpenAirplaneSettings: () -> Unit = {},
+    onOpenHotspotSettings: () -> Unit = {},
+    onOpenDisplaySettings: () -> Unit = {},
+    onOpenSystemSettings: () -> Unit = {},
 ) {
     val palette = TerminalTheme.palette
     val typography = TerminalTheme.typography
@@ -108,6 +116,11 @@ fun ControlsScreen(
                         style = typography.monoValue.copy(
                             color = if (isRowFocused(0)) palette.accent else palette.primaryText,
                         ),
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = 8.dp),
                     )
                     TerminalChip(
                         label = if (controls.autoBrightness) "[AUTO ON]" else "[AUTO]",
@@ -149,6 +162,11 @@ fun ControlsScreen(
                         style = typography.monoValue.copy(
                             color = if (isRowFocused(1)) palette.accent else palette.primaryText,
                         ),
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = 8.dp),
                     )
                     TerminalChip(
                         label = "[${controls.volumeChannel.name}]",
@@ -274,6 +292,92 @@ fun ControlsScreen(
                 }
             }
         }
+
+        // System & Power card
+        ChamferCard(
+            modifier = Modifier.fillMaxWidth(),
+            title = "SYSTEM & POWER",
+            focused = false,
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    QuickToggleTile(
+                        label = "TIMEOUT",
+                        status = controls.screenTimeoutLabel,
+                        active = false,
+                        focused = false,
+                        enabled = true,
+                        onClick = onCycleScreenTimeout,
+                        modifier = Modifier.weight(1f),
+                    )
+                    QuickToggleTile(
+                        label = "BATTERY",
+                        status = "${uiState.deviceStatus.batteryPercent}%",
+                        active = uiState.deviceStatus.isCharging,
+                        focused = false,
+                        enabled = true,
+                        onClick = onOpenBatterySaverSettings,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    QuickToggleTile(
+                        label = "LOCATION",
+                        status = if (uiState.locationPermissionGranted) "GPS" else "CFG",
+                        active = uiState.locationPermissionGranted,
+                        focused = false,
+                        enabled = true,
+                        onClick = onOpenLocationSettings,
+                        modifier = Modifier.weight(1f),
+                    )
+                    QuickToggleTile(
+                        label = "HOTSPOT",
+                        status = "OPEN",
+                        active = false,
+                        focused = false,
+                        enabled = true,
+                        onClick = onOpenHotspotSettings,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    QuickToggleTile(
+                        label = "AIRPLANE",
+                        status = "OPEN",
+                        active = false,
+                        focused = false,
+                        enabled = true,
+                        onClick = onOpenAirplaneSettings,
+                        modifier = Modifier.weight(1f),
+                    )
+                    QuickToggleTile(
+                        label = "DISPLAY",
+                        status = "CFG",
+                        active = false,
+                        focused = false,
+                        enabled = true,
+                        onClick = onOpenDisplaySettings,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                ControlPanelRow(
+                    label = "ANDROID SETTINGS",
+                    summary = "OPEN",
+                    focused = false,
+                    onClick = onOpenSystemSettings,
+                )
+            }
+        }
+        Spacer(modifier = Modifier.height(24.dp))
     }
 }
 
@@ -364,17 +468,21 @@ private fun ControlPanelRow(
                 style = typography.monoValue.copy(
                     color = if (focused) palette.accent else palette.primaryText,
                 ),
+                maxLines = 2,
+                softWrap = true,
             )
             BasicText(
                 text = summary,
                 style = typography.monoLabel,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+                maxLines = 2,
+                softWrap = true,
             )
         }
         BasicText(
             text = "PANEL >",
             style = typography.monoLabel.copy(color = palette.accent),
+            maxLines = 1,
+            softWrap = false,
         )
     }
 }
@@ -405,20 +513,24 @@ private fun QuickToggleTile(
             .background(fillColor, shape)
             .border(1.dp, borderColor, shape)
             .clickable(enabled = enabled, role = Role.Switch, onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 10.dp),
+            .padding(horizontal = 8.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         BasicText(
             text = label,
             style = typography.monoLabel.copy(
+                fontSize = 10.sp,
+                letterSpacing = 0.2.sp,
                 color = if (focused) palette.accent else palette.secondaryText,
             ),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
+            maxLines = 2,
+            softWrap = true,
         )
         BasicText(
             text = "[$status]",
             style = typography.monoValue.copy(
+                fontSize = 11.sp,
+                letterSpacing = 0.2.sp,
                 color = when {
                     !enabled -> palette.secondaryText
                     active -> palette.accent
@@ -426,6 +538,7 @@ private fun QuickToggleTile(
                 },
             ),
             maxLines = 1,
+            softWrap = false,
         )
     }
 }
