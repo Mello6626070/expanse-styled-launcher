@@ -41,7 +41,6 @@ import com.handterminal.launcher.domain.model.NotificationFilter
 import com.handterminal.launcher.domain.model.NotificationItem
 import com.handterminal.launcher.domain.model.RailItem
 import com.handterminal.launcher.domain.model.ScreenView
-import com.handterminal.launcher.domain.model.TerminalThemeId
 import com.handterminal.launcher.domain.model.ThumbstickDirection
 import com.handterminal.launcher.domain.model.ThumbstickEffect
 import com.handterminal.launcher.domain.model.ThumbstickEvent
@@ -108,6 +107,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     private val _isForeground = MutableStateFlow(true)
     val isForeground: StateFlow<Boolean> = _isForeground.asStateFlow()
+
+    private val _overlayAccessGranted = MutableStateFlow(quickToggleController.hasOverlayAccess())
+    val overlayAccessGranted: StateFlow<Boolean> = _overlayAccessGranted.asStateFlow()
 
     private val _focusTimer = MutableStateFlow(FocusTimerState())
     private var focusTimerJob: Job? = null
@@ -325,6 +327,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         audioVisualizerMonitor.refreshPermission()
         locationGranted.value = locationProvider.hasLocationPermission()
         accessibilityGranted.value = TerminalAccessibilityService.isEnabled(appContext)
+        _overlayAccessGranted.value = quickToggleController.hasOverlayAccess()
         quickToggleController.refresh()
     }
 
@@ -694,10 +697,6 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         MapStyleConfig.openInExternalMaps(appContext, lat, lon)
     }
 
-    fun onSelectTheme(themeId: TerminalThemeId) {
-        viewModelScope.launch { settingsStore.setThemeId(themeId) }
-    }
-
     fun onBackdropScrimChange(scrim: Float) {
         viewModelScope.launch { settingsStore.setBackdropScrim(scrim) }
     }
@@ -745,6 +744,16 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     fun onSetUseFahrenheit(useFahrenheit: Boolean) {
         viewModelScope.launch { settingsStore.setUseFahrenheit(useFahrenheit) }
+    }
+
+    fun onSetLockScreenEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            settingsStore.setLockScreenEnabled(enabled)
+        }
+        com.handterminal.launcher.data.system.LockScreenMonitorService.sync(appContext, enabled)
+        if (enabled && !quickToggleController.hasOverlayAccess()) {
+            quickToggleController.openOverlayAccess()
+        }
     }
 
     fun getCachedIcon(app: AppEntry): ImageBitmap? =

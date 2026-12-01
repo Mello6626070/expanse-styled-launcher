@@ -1,6 +1,7 @@
 package com.handterminal.launcher
 
 import android.Manifest
+import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
@@ -65,6 +66,14 @@ class MainActivity : ComponentActivity() {
             val recenterNonce by viewModel.recenterNonce.collectAsStateWithLifecycle()
             val requestSearchFocus by viewModel.requestSearchFocus.collectAsStateWithLifecycle()
             val isForeground by viewModel.isForeground.collectAsStateWithLifecycle()
+            val overlayAccessGranted by viewModel.overlayAccessGranted.collectAsStateWithLifecycle()
+
+            LaunchedEffect(uiState.settings.lockScreenEnabled) {
+                com.handterminal.launcher.data.system.LockScreenMonitorService.sync(
+                    this@MainActivity,
+                    uiState.settings.lockScreenEnabled,
+                )
+            }
 
             var now by remember { mutableStateOf(LocalDateTime.now()) }
             LaunchedEffect(isForeground) {
@@ -150,7 +159,6 @@ class MainActivity : ComponentActivity() {
                     onOpenHotspotSettings = viewModel.quickToggleController::openHotspotSettings,
                     onOpenDisplaySettings = viewModel.quickToggleController::openDisplaySettings,
                     onOpenSystemSettings = viewModel.quickToggleController::openSystemSettings,
-                    onSelectTheme = viewModel::onSelectTheme,
                     onBackdropScrimChange = viewModel::onBackdropScrimChange,
                     onToggleNotchContour = viewModel::onToggleNotchContour,
                     onToggleAmbientWash = viewModel::onToggleAmbientWash,
@@ -161,6 +169,12 @@ class MainActivity : ComponentActivity() {
                     onSetLeftDockAction = viewModel::onSetLeftDockAction,
                     onSetRightDockAction = viewModel::onSetRightDockAction,
                     onSetUseFahrenheit = viewModel::onSetUseFahrenheit,
+                    onSetLockScreenEnabled = viewModel::onSetLockScreenEnabled,
+                    onRequestOverlayAccess = viewModel.quickToggleController::openOverlayAccess,
+                    onOpenDreamSettings = viewModel.quickToggleController::openDreamSettings,
+                    onPreviewLockScreen = {
+                        startActivity(Intent(this@MainActivity, LockScreenActivity::class.java))
+                    },
                     onRequestNotificationAccess = viewModel.quickToggleController::openNotificationListenerAccess,
                     onRequestWriteSettings = viewModel.quickToggleController::openWriteSettingsAccess,
                     onRequestDndAccess = viewModel.quickToggleController::openDndPolicyAccess,
@@ -201,6 +215,7 @@ class MainActivity : ComponentActivity() {
                     requestSearchFocus = requestSearchFocus,
                     isWaveformPaused = !isForeground,
                     callbacks = callbacks,
+                    overlayAccessGranted = overlayAccessGranted,
                     modifier = contentModifier,
                 )
             }

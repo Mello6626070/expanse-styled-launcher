@@ -15,7 +15,6 @@ import com.handterminal.launcher.domain.model.LauncherTool
 import com.handterminal.launcher.domain.model.LauncherUiState
 import com.handterminal.launcher.domain.model.NotificationFilter
 import com.handterminal.launcher.domain.model.NotificationItem
-import com.handterminal.launcher.domain.model.TerminalThemeId
 import com.handterminal.launcher.domain.model.ThumbstickEvent
 import com.handterminal.launcher.ui.screens.AppDrawerScreen
 import com.handterminal.launcher.ui.screens.CategoryEditorScreen
@@ -86,7 +85,6 @@ data class LauncherCallbacks(
     val onOpenHotspotSettings: () -> Unit = {},
     val onOpenDisplaySettings: () -> Unit = {},
     val onOpenSystemSettings: () -> Unit = {},
-    val onSelectTheme: (TerminalThemeId) -> Unit = {},
     val onBackdropScrimChange: (Float) -> Unit = {},
     val onToggleNotchContour: (Boolean) -> Unit = {},
     val onToggleAmbientWash: (Boolean) -> Unit = {},
@@ -97,6 +95,10 @@ data class LauncherCallbacks(
     val onSetLeftDockAction: (DockAction) -> Unit = {},
     val onSetRightDockAction: (DockAction) -> Unit = {},
     val onSetUseFahrenheit: (Boolean) -> Unit = {},
+    val onSetLockScreenEnabled: (Boolean) -> Unit = {},
+    val onRequestOverlayAccess: () -> Unit = {},
+    val onOpenDreamSettings: () -> Unit = {},
+    val onPreviewLockScreen: () -> Unit = {},
     val onRequestNotificationAccess: () -> Unit = {},
     val onRequestWriteSettings: () -> Unit = {},
     val onRequestDndAccess: () -> Unit = {},
@@ -123,13 +125,13 @@ fun CenterScreenHost(
     isWaveformPaused: Boolean,
     callbacks: LauncherCallbacks,
     modifier: Modifier = Modifier,
+    overlayAccessGranted: Boolean = false,
 ) {
     if (settingsOpen) {
         SettingsScreen(
             uiState = uiState,
             installedIconPacks = installedIconPacks,
             onClose = callbacks.onCloseSettings,
-            onSelectTheme = callbacks.onSelectTheme,
             onBackdropScrimChange = callbacks.onBackdropScrimChange,
             onToggleNotchContour = callbacks.onToggleNotchContour,
             onToggleAmbientWash = callbacks.onToggleAmbientWash,
@@ -149,6 +151,11 @@ fun CenterScreenHost(
             onRequestLocationAccess = callbacks.onRequestLocationAccess,
             onRequestAccessibilityAccess = callbacks.onRequestAccessibilityAccess,
             onOpenDefaultLauncher = callbacks.onOpenDefaultLauncher,
+            overlayAccessGranted = overlayAccessGranted,
+            onSetLockScreenEnabled = callbacks.onSetLockScreenEnabled,
+            onRequestOverlayAccess = callbacks.onRequestOverlayAccess,
+            onOpenDreamSettings = callbacks.onOpenDreamSettings,
+            onPreviewLockScreen = callbacks.onPreviewLockScreen,
             modifier = modifier,
         )
         return
@@ -219,7 +226,6 @@ fun CenterScreenHost(
             uiState = uiState,
             installedIconPacks = installedIconPacks,
             onClose = { callbacks.onEvent(ThumbstickEvent.CloseTool) },
-            onSelectTheme = callbacks.onSelectTheme,
             onBackdropScrimChange = callbacks.onBackdropScrimChange,
             onToggleNotchContour = callbacks.onToggleNotchContour,
             onToggleAmbientWash = callbacks.onToggleAmbientWash,
@@ -239,6 +245,11 @@ fun CenterScreenHost(
             onRequestLocationAccess = callbacks.onRequestLocationAccess,
             onRequestAccessibilityAccess = callbacks.onRequestAccessibilityAccess,
             onOpenDefaultLauncher = callbacks.onOpenDefaultLauncher,
+            overlayAccessGranted = overlayAccessGranted,
+            onSetLockScreenEnabled = callbacks.onSetLockScreenEnabled,
+            onRequestOverlayAccess = callbacks.onRequestOverlayAccess,
+            onOpenDreamSettings = callbacks.onOpenDreamSettings,
+            onPreviewLockScreen = callbacks.onPreviewLockScreen,
             modifier = modifier,
         )
 

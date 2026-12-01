@@ -1,12 +1,5 @@
 package com.handterminal.launcher.domain.model
 
-/** Theme accent presets for the matte OLED HUD. */
-enum class TerminalThemeId {
-    AMBER,
-    CRIMSON,
-    CYAN,
-}
-
 /** Five center viewport screens ordered to match left-rail focus indices 0..4. */
 enum class ScreenView {
     HOME,
@@ -103,7 +96,6 @@ data class LauncherCategory(
     val label: String,
     val iconKey: String,
     val visible: Boolean = true,
-    val themeOverride: TerminalThemeId? = null,
     val autoDnd: Boolean = false,
     val leftDockOverride: DockAction? = null,
     val rightDockOverride: DockAction? = null,
@@ -285,7 +277,6 @@ data class ControlsState(
 
 /** Persisted user preferences backed by Jetpack DataStore. */
 data class LauncherSettings(
-    val themeId: TerminalThemeId = TerminalThemeId.AMBER,
     val backdropScrim: Float = 0.72f,
     val notchContourEnabled: Boolean = true,
     val ambientWashEnabled: Boolean = true,
@@ -302,6 +293,7 @@ data class LauncherSettings(
     val appCategoryOverrides: Map<String, Set<String>> = emptyMap(),
     val scratchpadText: String = "",
     val webBookmarks: List<WebBookmark> = DefaultCategories.defaultBookmarks(),
+    val lockScreenEnabled: Boolean = false,
 )
 
 /** Immutable top-level UI state consumed by LauncherShell and all center screens. */

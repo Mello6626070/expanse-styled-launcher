@@ -12,7 +12,6 @@ import com.handterminal.launcher.domain.model.LauncherSettings
 import com.handterminal.launcher.domain.model.LauncherTool
 import com.handterminal.launcher.domain.model.RailItem
 import com.handterminal.launcher.domain.model.ScreenView
-import com.handterminal.launcher.domain.model.TerminalThemeId
 import com.handterminal.launcher.domain.model.WebBookmark
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -61,7 +60,6 @@ class SettingsStoreTest {
     fun emitsExpectedDefaultsWhenEmpty() = runTest {
         val defaults = settingsStore.settings.first()
         assertEquals(LauncherSettings(), defaults)
-        assertEquals(TerminalThemeId.AMBER, defaults.themeId)
         assertEquals(0.72f, defaults.backdropScrim, 0.001f)
         assertTrue(defaults.notchContourEnabled)
         assertTrue(defaults.ambientWashEnabled)
@@ -72,17 +70,25 @@ class SettingsStoreTest {
         assertEquals(emptySet<String>(), defaults.hiddenPackages)
         assertFalse(defaults.useFahrenheit)
         assertEquals("", defaults.manualWeatherCity)
+        assertFalse(defaults.lockScreenEnabled)
     }
 
     @Test
-    fun persistsThemeAndVisualFlags() = runTest {
-        settingsStore.setThemeId(TerminalThemeId.CYAN)
+    fun persistsLockScreenEnabled() = runTest {
+        settingsStore.setLockScreenEnabled(true)
+        assertTrue(settingsStore.settings.first().lockScreenEnabled)
+
+        settingsStore.setLockScreenEnabled(false)
+        assertFalse(settingsStore.settings.first().lockScreenEnabled)
+    }
+
+    @Test
+    fun persistsVisualFlags() = runTest {
         settingsStore.setNotchContourEnabled(false)
         settingsStore.setAmbientWashEnabled(false)
         settingsStore.setHomeMapBackdrop(true)
 
         val updated = settingsStore.settings.first()
-        assertEquals(TerminalThemeId.CYAN, updated.themeId)
         assertFalse(updated.notchContourEnabled)
         assertFalse(updated.ambientWashEnabled)
         assertTrue(updated.homeMapBackdrop)
@@ -143,7 +149,6 @@ class SettingsStoreTest {
             label = "LAB",
             iconKey = "custom",
             visible = true,
-            themeOverride = TerminalThemeId.CYAN,
             autoDnd = true,
             leftDockOverride = DockAction.OpenTool(LauncherTool.SCRATCHPAD),
             rightDockOverride = DockAction.OpenCategory(DefaultCategories.HOME_ID),

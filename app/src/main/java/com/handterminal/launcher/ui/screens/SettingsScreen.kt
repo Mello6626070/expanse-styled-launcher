@@ -36,7 +36,6 @@ import com.handterminal.launcher.domain.model.DockAction
 import com.handterminal.launcher.domain.model.IconMode
 import com.handterminal.launcher.domain.model.LauncherUiState
 import com.handterminal.launcher.domain.model.ScreenView
-import com.handterminal.launcher.domain.model.TerminalThemeId
 import com.handterminal.launcher.ui.chrome.ChamferCard
 import com.handterminal.launcher.ui.chrome.ChamferShape
 import com.handterminal.launcher.ui.chrome.TerminalChip
@@ -58,7 +57,6 @@ fun SettingsScreen(
     uiState: LauncherUiState,
     installedIconPacks: List<IconPackInfo>,
     onClose: () -> Unit,
-    onSelectTheme: (TerminalThemeId) -> Unit,
     onBackdropScrimChange: (Float) -> Unit,
     onToggleNotchContour: (Boolean) -> Unit,
     onToggleAmbientWash: (Boolean) -> Unit,
@@ -79,6 +77,11 @@ fun SettingsScreen(
     onRequestAccessibilityAccess: () -> Unit,
     onOpenDefaultLauncher: () -> Unit,
     modifier: Modifier = Modifier,
+    overlayAccessGranted: Boolean = false,
+    onSetLockScreenEnabled: (Boolean) -> Unit = {},
+    onRequestOverlayAccess: () -> Unit = {},
+    onOpenDreamSettings: () -> Unit = {},
+    onPreviewLockScreen: () -> Unit = {},
 ) {
     val palette = TerminalTheme.palette
     val typography = TerminalTheme.typography
@@ -109,25 +112,8 @@ fun SettingsScreen(
                 )
             }
 
-            // Theme & Backdrop
+            // Backdrop & HUD
             ChamferCard(modifier = Modifier.fillMaxWidth(), title = "APPEARANCE") {
-                BasicText(text = "THEME PRESET", style = typography.monoLabel)
-                Spacer(modifier = Modifier.height(6.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    TerminalThemeId.entries.forEach { preset ->
-                        TerminalChip(
-                            label = preset.name,
-                            onClick = { onSelectTheme(preset) },
-                            active = settings.themeId == preset,
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(10.dp))
                 val scrimPct = (settings.backdropScrim * 100f).roundToInt().coerceIn(45, 100)
                 BasicText(text = "BACKDROP SCRIM [$scrimPct%]", style = typography.monoLabel)
                 Spacer(modifier = Modifier.height(4.dp))
@@ -294,6 +280,35 @@ fun SettingsScreen(
                         label = "SAVE",
                         onClick = { onSetManualWeatherCity(cityDraft) },
                         active = true,
+                    )
+                }
+            }
+
+            // Lockscreen & Standby
+            ChamferCard(modifier = Modifier.fillMaxWidth(), title = "LOCKSCREEN & STANDBY") {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    SettingsToggleRow(
+                        label = "KEYGUARD COMPANION",
+                        enabled = settings.lockScreenEnabled,
+                        onToggle = { onSetLockScreenEnabled(!settings.lockScreenEnabled) },
+                    )
+                    SettingsActionRow(
+                        label = "OVERLAY ACCESS",
+                        trailing = if (overlayAccessGranted) "[GRANTED]" else "[GRANT]",
+                        highlighted = !overlayAccessGranted,
+                        onClick = onRequestOverlayAccess,
+                    )
+                    SettingsActionRow(
+                        label = "SCREENSAVER",
+                        trailing = "[OPEN]",
+                        highlighted = false,
+                        onClick = onOpenDreamSettings,
+                    )
+                    SettingsActionRow(
+                        label = "PREVIEW LOCKSCREEN",
+                        trailing = "[LAUNCH]",
+                        highlighted = false,
+                        onClick = onPreviewLockScreen,
                     )
                 }
             }

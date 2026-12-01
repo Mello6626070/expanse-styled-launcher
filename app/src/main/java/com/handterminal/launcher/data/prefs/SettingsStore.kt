@@ -19,7 +19,6 @@ import com.handterminal.launcher.domain.model.LauncherSettings
 import com.handterminal.launcher.domain.model.LauncherTool
 import com.handterminal.launcher.domain.model.RailItem
 import com.handterminal.launcher.domain.model.ScreenView
-import com.handterminal.launcher.domain.model.TerminalThemeId
 import com.handterminal.launcher.domain.model.WebBookmark
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
@@ -49,7 +48,6 @@ class SettingsStore(
         }
         .map { prefs ->
             LauncherSettings(
-                themeId = decodeEnum(prefs[KEY_THEME_ID], defaults.themeId),
                 backdropScrim = (prefs[KEY_BACKDROP_SCRIM] ?: defaults.backdropScrim)
                     .coerceIn(MIN_BACKDROP_SCRIM, MAX_BACKDROP_SCRIM),
                 notchContourEnabled = prefs[KEY_NOTCH_CONTOUR] ?: defaults.notchContourEnabled,
@@ -67,6 +65,7 @@ class SettingsStore(
                 appCategoryOverrides = decodeAppCategoryOverrides(prefs[KEY_APP_CATEGORY_OVERRIDES_JSON]),
                 scratchpadText = prefs[KEY_SCRATCHPAD_TEXT] ?: defaults.scratchpadText,
                 webBookmarks = decodeWebBookmarks(prefs[KEY_WEB_BOOKMARKS_JSON]),
+                lockScreenEnabled = prefs[KEY_LOCK_SCREEN_ENABLED] ?: defaults.lockScreenEnabled,
             )
         }
 
@@ -76,10 +75,6 @@ class SettingsStore(
             if (error is IOException) emit(emptyPreferences()) else throw error
         }
         .map { prefs -> prefs[KEY_WEATHER_CACHE_JSON] }
-
-    suspend fun setThemeId(themeId: TerminalThemeId) {
-        dataStore.edit { it[KEY_THEME_ID] = themeId.name }
-    }
 
     suspend fun setBackdropScrim(scrim: Float) {
         dataStore.edit {
@@ -146,6 +141,10 @@ class SettingsStore(
 
     suspend fun setManualWeatherCity(city: String) {
         dataStore.edit { it[KEY_MANUAL_WEATHER_CITY] = city.trim() }
+    }
+
+    suspend fun setLockScreenEnabled(enabled: Boolean) {
+        dataStore.edit { it[KEY_LOCK_SCREEN_ENABLED] = enabled }
     }
 
     suspend fun setCachedWeatherJson(payload: String?) {
@@ -272,7 +271,6 @@ class SettingsStore(
         label = cat.label,
         iconKey = cat.iconKey,
         visible = cat.visible,
-        themeOverride = cat.themeOverride?.name,
         autoDnd = cat.autoDnd,
         leftDockOverride = cat.leftDockOverride?.let(::toStoredDockAction),
         rightDockOverride = cat.rightDockOverride?.let(::toStoredDockAction),
@@ -287,7 +285,6 @@ class SettingsStore(
             label = dto.label.ifBlank { dto.id.uppercase() },
             iconKey = dto.iconKey.ifBlank { "custom" },
             visible = if (dto.id == DefaultCategories.HOME_ID) true else dto.visible,
-            themeOverride = dto.themeOverride?.let { raw -> runCatching { TerminalThemeId.valueOf(raw) }.getOrNull() },
             autoDnd = dto.autoDnd,
             leftDockOverride = dto.leftDockOverride?.let { fromStoredDockAction(it, defaults.leftDockAction) },
             rightDockOverride = dto.rightDockOverride?.let { fromStoredDockAction(it, defaults.rightDockAction) },
@@ -385,7 +382,6 @@ class SettingsStore(
         val label: String,
         val iconKey: String,
         val visible: Boolean = true,
-        val themeOverride: String? = null,
         val autoDnd: Boolean = false,
         val leftDockOverride: StoredDockAction? = null,
         val rightDockOverride: StoredDockAction? = null,
@@ -404,7 +400,6 @@ class SettingsStore(
         const val MIN_BACKDROP_SCRIM = 0.45f
         const val MAX_BACKDROP_SCRIM = 1.0f
 
-        private val KEY_THEME_ID = stringPreferencesKey("theme_id")
         private val KEY_BACKDROP_SCRIM = floatPreferencesKey("backdrop_scrim")
         private val KEY_NOTCH_CONTOUR = booleanPreferencesKey("notch_contour_enabled")
         private val KEY_AMBIENT_WASH = booleanPreferencesKey("ambient_wash_enabled")
@@ -422,5 +417,6 @@ class SettingsStore(
         private val KEY_APP_CATEGORY_OVERRIDES_JSON = stringPreferencesKey("app_category_overrides_json")
         private val KEY_SCRATCHPAD_TEXT = stringPreferencesKey("scratchpad_text")
         private val KEY_WEB_BOOKMARKS_JSON = stringPreferencesKey("web_bookmarks_json")
+        private val KEY_LOCK_SCREEN_ENABLED = booleanPreferencesKey("lock_screen_enabled")
     }
 }

@@ -434,6 +434,24 @@ class QuickToggleController(
         runCatching { context.startActivity(intent) }
     }
 
+    fun hasOverlayAccess(): Boolean = Settings.canDrawOverlays(context)
+
+    fun openOverlayAccess() {
+        val intent = Intent(
+            Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+            Uri.parse("package:${context.packageName}"),
+        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val launched = runCatching {
+            context.startActivity(intent)
+            true
+        }.getOrDefault(false)
+        if (!launched) {
+            openSystemSettings()
+        }
+    }
+
+    fun openDreamSettings() = launchSettingsAction(Settings.ACTION_DREAM_SETTINGS)
+
     fun openDefaultLauncherSettings() {
         val homeSettings = Intent(Settings.ACTION_HOME_SETTINGS)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
