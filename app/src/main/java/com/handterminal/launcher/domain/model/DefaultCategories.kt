@@ -23,7 +23,6 @@ object DefaultCategories {
                 CategoryModule.DEVICE_TELEMETRY,
                 CategoryModule.PRIORITY_ALERTS,
                 CategoryModule.ACTIVE_MEDIA,
-                CategoryModule.PINNED_APPS,
             ),
             railItems = listOf(
                 RailItem.OpenTool(LauncherTool.ALL_APPS, "APPS"),
@@ -38,7 +37,6 @@ object DefaultCategories {
             iconKey = "comms",
             modules = listOf(
                 CategoryModule.CATEGORY_NOTIFICATIONS,
-                CategoryModule.CATEGORY_APPS,
             ),
             railItems = emptyList(),
         ),
@@ -48,7 +46,6 @@ object DefaultCategories {
             iconKey = "social",
             modules = listOf(
                 CategoryModule.CATEGORY_NOTIFICATIONS,
-                CategoryModule.CATEGORY_APPS,
             ),
             railItems = listOf(
                 RailItem.OpenTool(LauncherTool.FOCUS_TIMER, "TIMER"),
@@ -61,7 +58,6 @@ object DefaultCategories {
             modules = listOf(
                 CategoryModule.ACTIVE_MEDIA,
                 CategoryModule.MEDIA_VOLUME,
-                CategoryModule.CATEGORY_APPS,
             ),
             railItems = listOf(
                 RailItem.OpenTool(LauncherTool.CONTROLS, "VOL"),
@@ -73,7 +69,6 @@ object DefaultCategories {
             iconKey = "web",
             modules = listOf(
                 CategoryModule.WEB_SEARCH_BOOKMARKS,
-                CategoryModule.CATEGORY_APPS,
             ),
             railItems = listOf(
                 RailItem.OpenTool(LauncherTool.WEB_SEARCH, "FIND"),
@@ -85,7 +80,6 @@ object DefaultCategories {
             iconKey = "files",
             modules = listOf(
                 CategoryModule.STORAGE_SUMMARY,
-                CategoryModule.CATEGORY_APPS,
             ),
             railItems = listOf(
                 RailItem.OpenTool(LauncherTool.STORAGE_VIEW, "DISK"),
@@ -108,7 +102,6 @@ object DefaultCategories {
             iconKey = "system",
             modules = listOf(
                 CategoryModule.HARDWARE_CONTROLS,
-                CategoryModule.CATEGORY_APPS,
             ),
             railItems = listOf(
                 RailItem.OpenTool(LauncherTool.CONTROLS, "CTRL"),
@@ -123,7 +116,6 @@ object DefaultCategories {
             iconKey = "finance",
             modules = listOf(
                 CategoryModule.PRIORITY_ALERTS,
-                CategoryModule.CATEGORY_APPS,
             ),
             railItems = emptyList(),
         ),

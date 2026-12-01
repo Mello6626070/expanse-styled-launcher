@@ -18,6 +18,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -140,5 +141,50 @@ class IconProcessorAndAppRepositoryTest {
         val launched = repo.launchApp(missingApp)
         assertFalse(launched)
         assertTrue(repo.apps.value.none { it.packageName == "com.missing.app" })
+    }
+
+    @Test
+    fun trimMemoryReleasesCacheAccordingToLevel() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        Shadows.shadowOf(context.packageManager).setApplicationIcon(
+            context.packageName,
+            ColorDrawable(Color.BLUE),
+        )
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val processor = IconProcessor(context = context, dispatcher = dispatcher)
+        val selfApp = AppEntry(
+            packageName = context.packageName,
+            activityName = "",
+            label = "Terminal",
+        )
+        val settings = LauncherSettings()
+
+        val icon = processor.loadIcon(selfApp, settings, iconSizePx = 48)
+        assertNotNull(icon)
+        assertSame(icon, processor.getCachedIcon(selfApp, settings, iconSizePx = 48))
+
+        processor.trimMemory(android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL)
+        assertNull(processor.getCachedIcon(selfApp, settings, iconSizePx = 48))
+    }
+
+    @Test
+    fun prewarmIconsLoadsTopEntriesIntoLruCache() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        Shadows.shadowOf(context.packageManager).setApplicationIcon(
+            context.packageName,
+            ColorDrawable(Color.GREEN),
+        )
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val processor = IconProcessor(context = context, dispatcher = dispatcher)
+        val selfApp = AppEntry(
+            packageName = context.packageName,
+            activityName = "",
+            label = "Terminal",
+        )
+        val settings = LauncherSettings()
+
+        assertNull(processor.getCachedIcon(selfApp, settings, iconSizePx = 48))
+        processor.prewarmIcons(listOf(selfApp), settings, maxCount = 5, iconSizePx = 48)
+        assertNotNull(processor.getCachedIcon(selfApp, settings, iconSizePx = 48))
     }
 }

@@ -19,6 +19,7 @@ import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
@@ -101,6 +102,11 @@ fun ChamferCard(
                         style = typography.sectionHeader.copy(
                             color = if (focused) palette.accent else palette.secondaryText,
                         ),
+                        maxLines = 2,
+                        softWrap = true,
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = if (headerTrailing != null) 8.dp else 0.dp),
                     )
                 }
                 if (headerTrailing != null) {

@@ -25,7 +25,6 @@ import com.handterminal.launcher.domain.model.HourlyForecast
 import com.handterminal.launcher.domain.model.LauncherSettings
 import com.handterminal.launcher.domain.model.LauncherTool
 import com.handterminal.launcher.domain.model.LauncherUiState
-import com.handterminal.launcher.domain.model.TerminalThemeId
 import com.handterminal.launcher.domain.model.WeatherSnapshot
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -89,7 +88,7 @@ class LauncherShellUiTest {
                     memorySummary = "4.2/8.0 GB",
                     nextAlarm = "07:00",
                 ),
-                settings = LauncherSettings(themeId = TerminalThemeId.AMBER),
+                settings = LauncherSettings(),
             ),
         )
         var settingsOpen by mutableStateOf(false)
@@ -138,6 +137,7 @@ class LauncherShellUiTest {
         // HOME
         composeRule.onNodeWithText("DEVICE · PIXEL 9 PRO").assertIsDisplayed()
         composeRule.onNodeWithText("NOTIFICATIONS").assertIsDisplayed()
+        composeRule.onNodeWithText("HOME APPS (3)").assertDoesNotExist()
         composeRule.onNodeWithTag("left_rail").assertIsDisplayed()
         composeRule.onNodeWithTag("vertical_edge_ticker").assertIsDisplayed()
         composeRule.onNodeWithTag("category_strip").assertIsDisplayed()
@@ -145,8 +145,16 @@ class LauncherShellUiTest {
         // Switch through categories and tool overlays, verifying no top-bar model label or banned sci-fi copy
         val bannedTerms = listOf("HOLOGRAM", "QUANTUM", "EPSTEIN", "NEURAL LINK", "LAUNCHING...")
 
-        currentState = currentState.copy(activeCategoryId = DefaultCategories.MEDIA_ID)
+        currentState = currentState.copy(
+            activeCategoryId = DefaultCategories.MEDIA_ID,
+            resolvedRailItems = listOf(
+                com.handterminal.launcher.domain.model.RailItem.OpenTool(LauncherTool.CONTROLS, "VOL"),
+                com.handterminal.launcher.domain.model.RailItem.LaunchApp("com.example.alpha", "Main", "Alpha"),
+            ),
+        )
         composeRule.onNodeWithText("ACTIVE MEDIA").assertIsDisplayed()
+        composeRule.onNodeWithText("MEDIA APPS (3)").assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("Alpha").assertIsDisplayed()
 
         currentState = currentState.copy(activeCategoryId = DefaultCategories.WEB_ID)
         composeRule.onNodeWithText("WEB SEARCH & LINKS").assertIsDisplayed()
@@ -156,7 +164,7 @@ class LauncherShellUiTest {
 
         currentState = currentState.copy(
             activeCategoryId = DefaultCategories.NAV_ID,
-            settings = currentState.settings.copy(themeId = TerminalThemeId.CRIMSON),
+            deviceStatus = currentState.deviceStatus.copy(batteryPercent = 18),
         )
         composeRule.onAllNodesWithText("NAV")[0].assertIsDisplayed()
         composeRule.onNodeWithTag("map_zoom_in").assertDoesNotExist()
@@ -173,7 +181,7 @@ class LauncherShellUiTest {
         composeRule.onNodeWithTag("wind_particle_overlay").assertDoesNotExist()
 
         currentState = currentState.copy(
-            settings = currentState.settings.copy(themeId = TerminalThemeId.CYAN),
+            deviceStatus = currentState.deviceStatus.copy(batteryPercent = 92),
         )
         composeRule.onNodeWithTag("nav_atmos_toggle").performClick()
         composeRule.onNodeWithTag("nav_weather_drawer").assertIsDisplayed()

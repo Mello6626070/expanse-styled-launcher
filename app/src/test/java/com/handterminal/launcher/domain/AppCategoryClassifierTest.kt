@@ -48,16 +48,23 @@ class AppCategoryClassifierTest {
     }
 
     @Test
-    fun resolveRailItemsAppendsDynamicCategoryAppsAfterPinnedTools() {
+    fun resolveRailItemsAppendsAllMatchingCategoryAppsAfterPinnedTools() {
         val media = DefaultCategories.defaults().first { it.id == "media" }
-        val apps = listOf(
-            AppEntry(packageName = "com.google.android.youtube", label = "YouTube", systemCategory = 1),
-            AppEntry(packageName = "com.spotify.music", label = "Spotify", systemCategory = 0),
-        )
+        val apps = (1..7).map { idx ->
+            AppEntry(packageName = "com.spotify.music$idx", label = "Music $idx", systemCategory = 0)
+        }
 
         val resolved = AppCategoryClassifier.resolveRailItems(media, apps, emptyMap())
         assertTrue(resolved.first() is RailItem.OpenTool)
-        assertTrue(resolved.any { it is RailItem.LaunchApp && it.packageName == "com.google.android.youtube" })
-        assertTrue(resolved.any { it is RailItem.LaunchApp && it.packageName == "com.spotify.music" })
+        assertEquals(7, resolved.count { it is RailItem.LaunchApp })
+
+        val system = DefaultCategories.defaults().first { it.id == "system" }
+        val sysApps = listOf(AppEntry(packageName = "com.android.settings", label = "Settings"))
+        val sysResolved = AppCategoryClassifier.resolveRailItems(system, sysApps, emptyMap())
+        assertTrue(sysResolved.any { it is RailItem.LaunchApp && it.packageName == "com.android.settings" })
+
+        val home = DefaultCategories.defaults().first { it.id == "home" }
+        val homeResolved = AppCategoryClassifier.resolveRailItems(home, apps + sysApps, emptyMap())
+        assertEquals(0, homeResolved.count { it is RailItem.LaunchApp })
     }
 }

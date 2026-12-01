@@ -79,7 +79,7 @@ class WeatherRepository(
             val ageMs = (now - cached.fetchedAtMillis).coerceAtLeast(0L)
             val cacheMatchesQuery = cached.queryKey == queryKey ||
                 (normalizedCity.isEmpty() && cached.queryKey == "gps")
-            if (cacheMatchesQuery && ageMs < CACHE_TTL_MS) {
+            if (cached.schemaVersion == CACHE_SCHEMA_VERSION && cacheMatchesQuery && ageMs < CACHE_TTL_MS) {
                 val fresh = cached.toSnapshot(isStale = false, staleAgeLabel = null)
                 _weather.value = fresh
                 return fresh
@@ -102,6 +102,8 @@ class WeatherRepository(
                 buildCachedPayload(
                     queryKey = queryKey,
                     locationLabel = resolvedLabel,
+                    latitude = lat,
+                    longitude = lon,
                     dto = forecast,
                     fetchedAtMillis = now,
                 )
@@ -161,9 +163,9 @@ class WeatherRepository(
             .addQueryParameter("longitude", lon.toString())
             .addQueryParameter(
                 "current",
-                "temperature_2m,apparent_temperature,relative_humidity_2m,pressure_msl,weather_code,wind_speed_10m,uv_index",
+                "temperature_2m,apparent_temperature,relative_humidity_2m,pressure_msl,weather_code,wind_speed_10m,wind_direction_10m,wind_gusts_10m,uv_index",
             )
-            .addQueryParameter("hourly", "temperature_2m,weather_code")
+            .addQueryParameter("hourly", "temperature_2m,weather_code,wind_speed_10m,wind_direction_10m")
             .addQueryParameter("daily", "temperature_2m_max,temperature_2m_min,weather_code")
             .addQueryParameter("forecast_days", "5")
             .addQueryParameter("timezone", "auto")
@@ -186,6 +188,8 @@ class WeatherRepository(
     private fun buildCachedPayload(
         queryKey: String,
         locationLabel: String,
+        latitude: Double,
+        longitude: Double,
         dto: OpenMeteoForecastDto,
         fetchedAtMillis: Long,
     ): CachedWeatherPayload {
@@ -193,6 +197,8 @@ class WeatherRepository(
         val hourlyTimes = dto.hourly?.time.orEmpty()
         val hourlyTemps = dto.hourly?.temperature2m.orEmpty()
         val hourlyCodes = dto.hourly?.weatherCode.orEmpty()
+        val hourlyWindSpeeds = dto.hourly?.windSpeed10m.orEmpty()
+        val hourlyWindDirs = dto.hourly?.windDirection10m.orEmpty()
 
         val currentHourPrefix = current.time.take(13)
         val startHourIdx = hourlyTimes.indexOfFirst { it.startsWith(currentHourPrefix) }
@@ -207,6 +213,8 @@ class WeatherRepository(
                 temperatureC = hourlyTemps.getOrElse(idx) { current.temperature2m },
                 conditionCode = code,
                 conditionLabel = wmoConditionLabel(code),
+                windKmh = hourlyWindSpeeds.getOrElse(idx) { current.windSpeed10m },
+                windDirectionDegrees = hourlyWindDirs.getOrElse(idx) { current.windDirection10m },
             )
         }
 
@@ -230,6 +238,7 @@ class WeatherRepository(
         val todayLow = dailyList.firstOrNull()?.minTempC ?: current.temperature2m
 
         return CachedWeatherPayload(
+            schemaVersion = CACHE_SCHEMA_VERSION,
             queryKey = queryKey,
             locationLabel = locationLabel,
             temperatureC = current.temperature2m,
@@ -239,9 +248,13 @@ class WeatherRepository(
             conditionCode = current.weatherCode,
             conditionLabel = wmoConditionLabel(current.weatherCode),
             windKmh = current.windSpeed10m,
+            windDirectionDegrees = current.windDirection10m,
+            windGustsKmh = current.windGusts10m ?: current.windSpeed10m,
             humidityPercent = current.relativeHumidity2m,
             pressureHpa = current.pressureMsl.roundToInt(),
             uvIndex = current.uvIndex ?: 0.0,
+            latitude = latitude,
+            longitude = longitude,
             hourly = hourlyList,
             daily = dailyList,
             fetchedAtMillis = fetchedAtMillis,
@@ -255,6 +268,7 @@ class WeatherRepository(
 
     companion object {
         const val CACHE_TTL_MS = 30 * 60 * 1000L
+        const val CACHE_SCHEMA_VERSION = 2
         private const val DEFAULT_FORECAST_URL = "https://api.open-meteo.com"
         private const val DEFAULT_GEOCODING_URL = "https://geocoding-api.open-meteo.com"
 

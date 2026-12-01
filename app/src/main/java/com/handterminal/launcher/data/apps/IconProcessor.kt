@@ -1,5 +1,6 @@
 package com.handterminal.launcher.data.apps
 
+import android.content.ComponentCallbacks2
 import android.content.ComponentName
 import android.content.Context
 import android.content.pm.PackageManager
@@ -66,6 +67,29 @@ class IconProcessor(
     fun clearCache() {
         cache.evictAll()
         packFilterCache.clear()
+    }
+
+    /** Releases cached bitmaps based on Android system memory trim levels. */
+    fun trimMemory(level: Int) {
+        if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL) {
+            clearCache()
+        } else if (level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND) {
+            cache.trimToSize(CACHE_SIZE_BYTES / 2)
+        }
+    }
+
+    /** Pre-warms icons for the given list of apps up to [maxCount] in the background. */
+    suspend fun prewarmIcons(
+        apps: List<AppEntry>,
+        settings: LauncherSettings,
+        maxCount: Int = 48,
+        iconSizePx: Int = DEFAULT_ICON_SIZE_PX,
+    ) {
+        withContext(dispatcher) {
+            apps.take(maxCount).forEach { app ->
+                loadIcon(app, settings, iconSizePx)
+            }
+        }
     }
 
     private fun renderIcon(

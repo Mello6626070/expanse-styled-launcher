@@ -1,10 +1,7 @@
 package com.handterminal.launcher.ui.screens
 
-import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -38,10 +35,8 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.handterminal.launcher.domain.AppCategoryClassifier
 import com.handterminal.launcher.domain.model.AppEntry
 import com.handterminal.launcher.domain.model.CategoryModule
 import com.handterminal.launcher.domain.model.LauncherCategory
@@ -93,7 +88,6 @@ fun CategoryWorkspaceScreen(
     val palette = TerminalTheme.palette
     val typography = TerminalTheme.typography
     val scrollState = rememberScrollState()
-    var assigningApp by remember { mutableStateOf<AppEntry?>(null) }
 
     Box(modifier = modifier.fillMaxSize()) {
         Column(
@@ -353,64 +347,10 @@ fun CategoryWorkspaceScreen(
 
                 CategoryModule.PINNED_APPS,
                 CategoryModule.CATEGORY_APPS,
-                -> {
-                    val apps = if (module == CategoryModule.PINNED_APPS) {
-                        uiState.categoryApps.take(8)
-                    } else {
-                        uiState.categoryApps
-                    }
-                    ChamferCard(
-                        title = "${category.label.uppercase()} APPS (${apps.size})",
-                        headerTrailing = {
-                            TerminalChip(
-                                label = "ALL >",
-                                onClick = { onOpenTool(LauncherTool.ALL_APPS) },
-                            )
-                        },
-                    ) {
-                        if (apps.isEmpty()) {
-                            BasicText(
-                                text = "NO APPS ASSIGNED · LONG-PRESS IN ALL APPS",
-                                style = typography.ticker.copy(color = palette.secondaryText),
-                            )
-                        } else {
-                            CategoryAppGrid(
-                                apps = apps,
-                                onLaunchApp = onLaunchApp,
-                                onLongPressApp = { assigningApp = it },
-                                getCachedIcon = getCachedIcon,
-                                loadIcon = loadIcon,
-                            )
-                        }
-                    }
-                }
-
-                CategoryModule.NAV_MAP -> Unit
+                CategoryModule.NAV_MAP,
+                -> Unit
             }
         }
-        }
-
-        assigningApp?.let { app ->
-            val assigned = AppCategoryClassifier.categoriesFor(app, uiState.settings.appCategoryOverrides)
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(palette.baseSurface.copy(alpha = 0.80f))
-                    .clickable(onClick = { assigningApp = null })
-                    .padding(16.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                AppCategoryAssignDialog(
-                    app = app,
-                    categories = uiState.settings.categories,
-                    assignedIds = assigned,
-                    onToggleCategory = { catId ->
-                        val next = if (catId in assigned) assigned - catId else assigned + catId
-                        onSetAppCategories(app.packageName, next)
-                    },
-                    onDismiss = { assigningApp = null },
-                )
-            }
         }
     }
 }
@@ -654,117 +594,4 @@ private fun WebSearchModuleCard(
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun CategoryAppGrid(
-    apps: List<AppEntry>,
-    onLaunchApp: (AppEntry) -> Unit,
-    onLongPressApp: (AppEntry) -> Unit,
-    getCachedIcon: (AppEntry) -> ImageBitmap?,
-    loadIcon: suspend (AppEntry) -> ImageBitmap?,
-) {
-    val palette = TerminalTheme.palette
-    val typography = TerminalTheme.typography
-    val rows = apps.chunked(4)
 
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        rows.forEach { rowApps ->
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                rowApps.forEach { app ->
-                    var icon by remember(app.packageName) { mutableStateOf(getCachedIcon(app)) }
-                    LaunchedEffect(app.packageName) {
-                        if (icon == null) icon = loadIcon(app)
-                    }
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(4.dp))
-                            .combinedClickable(
-                                onClick = { onLaunchApp(app) },
-                                onLongClick = { onLongPressApp(app) },
-                            )
-                            .padding(vertical = 4.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        Box(
-                            modifier = Modifier.size(38.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            if (icon != null) {
-                                Image(
-                                    bitmap = icon!!,
-                                    contentDescription = app.label,
-                                    modifier = Modifier.size(32.dp),
-                                )
-                            } else {
-                                BasicText(
-                                    text = app.label.take(2).uppercase(),
-                                    style = typography.ticker.copy(color = palette.accent),
-                                )
-                            }
-                        }
-                        Spacer(modifier = Modifier.height(4.dp))
-                        BasicText(
-                            text = app.label,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            style = typography.ticker.copy(fontSize = 9.sp, color = palette.primaryText),
-                        )
-                    }
-                }
-                repeat(4 - rowApps.size) {
-                    Spacer(modifier = Modifier.weight(1f))
-                }
-            }
-        }
-    }
-}
-
-/** Inline selector to toggle which categories an [AppEntry] belongs to. */
-@Composable
-fun AppCategoryAssignDialog(
-    app: AppEntry,
-    categories: List<LauncherCategory>,
-    assignedIds: Set<String>,
-    onToggleCategory: (String) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    val palette = TerminalTheme.palette
-    val typography = TerminalTheme.typography
-
-    ChamferCard(
-        title = "CATEGORIES · ${app.label.uppercase()}",
-        headerTrailing = {
-            TerminalChip(label = "DONE", active = true, onClick = onDismiss)
-        },
-    ) {
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            categories.filter { it.id != "home" }.chunked(3).forEach { row ->
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    row.forEach { cat ->
-                        val active = cat.id in assignedIds
-                        TerminalChip(
-                            label = cat.label.uppercase(),
-                            active = active,
-                            onClick = { onToggleCategory(cat.id) },
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                    repeat(3 - row.size) {
-                        Spacer(modifier = Modifier.weight(1f))
-                    }
-                }
-            }
-            BasicText(
-                text = "TAP TO ASSIGN OR REMOVE CATEGORY TAGS",
-                style = typography.ticker.copy(color = palette.secondaryText),
-            )
-        }
-    }
-}

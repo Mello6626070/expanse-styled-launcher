@@ -29,7 +29,6 @@ import com.handterminal.launcher.domain.model.CategoryModule
 import com.handterminal.launcher.domain.model.DefaultCategories
 import com.handterminal.launcher.domain.model.LauncherCategory
 import com.handterminal.launcher.domain.model.RailItem
-import com.handterminal.launcher.domain.model.TerminalThemeId
 import com.handterminal.launcher.ui.chrome.ChamferCard
 import com.handterminal.launcher.ui.chrome.TerminalChip
 import com.handterminal.launcher.ui.theme.TerminalTheme
@@ -99,7 +98,7 @@ fun CategoryEditorScreen(
                                 id = slug,
                                 label = trimmed.uppercase(),
                                 iconKey = "custom",
-                                modules = listOf(CategoryModule.CATEGORY_APPS),
+                                modules = emptyList(),
                             )
                             onSaveCategories(categories + created)
                             newLabel = ""
@@ -154,20 +153,6 @@ fun CategoryEditorScreen(
                 } else {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            val nextTheme = when (cat.themeOverride) {
-                                null -> TerminalThemeId.AMBER
-                                TerminalThemeId.AMBER -> TerminalThemeId.CRIMSON
-                                TerminalThemeId.CRIMSON -> TerminalThemeId.CYAN
-                                TerminalThemeId.CYAN -> null
-                            }
-                            TerminalChip(
-                                label = "THEME: ${cat.themeOverride?.name ?: "GLOBAL"}",
-                                onClick = {
-                                    onSaveCategories(
-                                        categories.map { if (it.id == cat.id) it.copy(themeOverride = nextTheme) else it },
-                                    )
-                                },
-                            )
                             TerminalChip(
                                 label = if (cat.autoDnd) "AUTO DND: ON" else "AUTO DND: OFF",
                                 active = cat.autoDnd,
@@ -187,7 +172,6 @@ fun CategoryEditorScreen(
                             CategoryModule.CATEGORY_NOTIFICATIONS,
                             CategoryModule.ACTIVE_MEDIA,
                             CategoryModule.STORAGE_SUMMARY,
-                            CategoryModule.CATEGORY_APPS,
                         ).chunked(2).forEach { pair ->
                             Row(
                                 modifier = Modifier.fillMaxWidth(),

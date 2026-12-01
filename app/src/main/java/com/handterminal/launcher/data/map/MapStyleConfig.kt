@@ -7,19 +7,13 @@ import org.maplibre.android.MapLibre
 import org.maplibre.android.offline.OfflineManager
 import java.util.Locale
 
-/** MapLibre style endpoint and zoom conversion helpers for the dark monochrome street map. */
+/** MapLibre style endpoint and fixed camera configuration for the dark monochrome street map. */
 object MapStyleConfig {
     const val OPEN_FREE_MAP_DARK_STYLE_URL = "https://tiles.openfreemap.org/styles/dark"
     const val DEFAULT_LATITUDE = 37.7749
     const val DEFAULT_LONGITUDE = -122.4194
     const val BASE_CAMERA_ZOOM = 14.2
     const val TILE_CACHE_LIMIT_BYTES = 64L * 1024L * 1024L
-
-    /** Converts launcher zoom factor (`0.7x..2.4x`) to MapLibre camera zoom level. */
-    fun toCameraZoom(zoomLevel: Float): Double {
-        val clamped = zoomLevel.coerceIn(0.7f, 2.4f)
-        return (BASE_CAMERA_ZOOM + (clamped - 1.0f) * 3.0).coerceIn(11.0, 18.5)
-    }
 
     /**
      * Initializes MapLibre and configures its offline tile cache limit.

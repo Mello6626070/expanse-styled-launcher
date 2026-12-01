@@ -22,13 +22,12 @@ import com.handterminal.launcher.domain.model.FocusZone
 import com.handterminal.launcher.domain.model.LauncherSettings
 import com.handterminal.launcher.domain.model.LauncherUiState
 import com.handterminal.launcher.domain.model.ScreenView
-import com.handterminal.launcher.domain.model.TerminalThemeId
 import com.handterminal.launcher.domain.model.ThumbstickDirection
 import com.handterminal.launcher.domain.model.ThumbstickEvent
 import com.handterminal.launcher.domain.model.WeatherSnapshot
 import com.handterminal.launcher.ui.LauncherShell
 import com.handterminal.launcher.ui.theme.TerminalTheme
-import com.handterminal.launcher.ui.theme.terminalPaletteFor
+import com.handterminal.launcher.ui.theme.terminalPaletteForBattery
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -45,27 +44,35 @@ class OuterChromeTest {
     val composeRule = createComposeRule()
 
     @Test
-    fun themePalettesMatchMatteOledTokens() {
-        val amber = terminalPaletteFor(TerminalThemeId.AMBER)
-        assertEquals(Color(0xFF08090B), amber.baseSurface)
-        assertEquals(Color(0xCC0F1115), amber.cardFill)
-        assertEquals(Color(0xFF2B303A), amber.hairlineBorder)
-        assertEquals(Color(0x6BECEEF2), amber.inactiveRing)
-        assertEquals(Color(0xFFECEEF2), amber.primaryText)
-        assertEquals(Color(0xFF9AA3B0), amber.secondaryText)
-        assertEquals(Color(0xFFD49B42), amber.accent)
-        assertEquals(Color(0xFFE6C386), amber.highlight)
-        assertEquals(Color(0xFFD95C50), amber.alert)
+    fun batteryReactivePaletteInterpolatesAcrossThresholds() {
+        val full = terminalPaletteForBattery(100)
+        assertEquals(Color(0xFF08090B), full.baseSurface)
+        assertEquals(Color(0xCC0F1115), full.cardFill)
+        assertEquals(Color(0xFF2B303A), full.hairlineBorder)
+        assertEquals(Color(0x6BECEEF2), full.inactiveRing)
+        assertEquals(Color(0xFFECEEF2), full.primaryText)
+        assertEquals(Color(0xFF9AA3B0), full.secondaryText)
+        assertEquals(Color(0xFF509EC2), full.accent)
+        assertEquals(Color(0xFF97CBE3), full.highlight)
+        assertEquals(Color(0xFFD95C50), full.alert)
 
-        val crimson = terminalPaletteFor(TerminalThemeId.CRIMSON)
-        assertEquals(Color(0xFFC64B52), crimson.accent)
-        assertEquals(Color(0xFFE09499), crimson.highlight)
-        assertEquals(Color(0xFFD49142), crimson.alert)
+        val mid = terminalPaletteForBattery(50)
+        assertEquals(Color(0xFFD49B42), mid.accent)
+        assertEquals(Color(0xFFE6C386), mid.highlight)
 
-        val cyan = terminalPaletteFor(TerminalThemeId.CYAN)
-        assertEquals(Color(0xFF509EC2), cyan.accent)
-        assertEquals(Color(0xFF97CBE3), cyan.highlight)
-        assertEquals(Color(0xFFD95C50), cyan.alert)
+        val lowThreshold = terminalPaletteForBattery(20)
+        assertEquals(Color(0xFFC64B52), lowThreshold.accent)
+        assertEquals(Color(0xFFE09499), lowThreshold.highlight)
+
+        val critical = terminalPaletteForBattery(5)
+        assertEquals(lowThreshold.accent, critical.accent)
+        assertEquals(lowThreshold.highlight, critical.highlight)
+
+        val blendedHigh = terminalPaletteForBattery(75)
+        assertTrue(blendedHigh.accent != full.accent && blendedHigh.accent != mid.accent)
+
+        val blendedMidLow = terminalPaletteForBattery(35)
+        assertTrue(blendedMidLow.accent != mid.accent && blendedMidLow.accent != lowThreshold.accent)
     }
 
     @Test
@@ -173,7 +180,6 @@ class OuterChromeTest {
                 signalBars = 3,
             ),
             settings = LauncherSettings(
-                themeId = TerminalThemeId.CYAN,
                 leftDockAction = DockAction.LaunchApp(packageName = "com.dialer", label = "PHONE"),
                 rightDockAction = DockAction.LaunchApp(packageName = "com.camera", label = "CAMERA"),
             ),
@@ -242,7 +248,7 @@ class OuterChromeTest {
     fun launcherShellHidesSidebarsWhenCollapsed() {
         val collapsedState = LauncherUiState(
             sidebarsOpen = false,
-            settings = LauncherSettings(themeId = TerminalThemeId.CRIMSON),
+            settings = LauncherSettings(),
         )
 
         composeRule.setContent {
@@ -331,5 +337,46 @@ class OuterChromeTest {
 
         composeRule.onNodeWithText("[92%]").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("Power glyph").assertIsDisplayed()
+    }
+
+    @Test
+    fun newNonOngoingAlertTriggersEdgeFlash() {
+        val uiState = androidx.compose.runtime.mutableStateOf(
+            LauncherUiState(
+                deviceStatus = DeviceStatus(batteryPercent = 45),
+                notifications = emptyList(),
+            ),
+        )
+
+        composeRule.setContent {
+            LauncherShell(
+                uiState = uiState.value,
+                clockText = "02:15",
+                tickerText = "MON 30 NOV · 22C CLEAR",
+                onEvent = {},
+                onLeftDockClick = {},
+                onRightDockClick = {},
+                onToggleWeatherTicker = {},
+            ) { contentModifier ->
+                Box(modifier = contentModifier.fillMaxSize())
+            }
+        }
+
+        uiState.value = uiState.value.copy(
+            notifications = listOf(
+                com.handterminal.launcher.domain.model.NotificationItem(
+                    key = "alert-1",
+                    packageName = "com.example.comms",
+                    appLabel = "COMMS",
+                    title = "Incoming",
+                    text = "Telemetry ping",
+                    isOngoing = false,
+                ),
+            ),
+        )
+        composeRule.waitForIdle()
+        composeRule.mainClock.advanceTimeBy(1100L)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("top_alerts_badge").assertIsDisplayed()
     }
 }

@@ -43,14 +43,18 @@ fun TerminalChip(
             .background(fillColor, shape)
             .border(1.dp, borderColor, shape)
             .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 5.dp),
+            .padding(horizontal = 8.dp, vertical = 5.dp),
         contentAlignment = Alignment.Center,
     ) {
         BasicText(
             text = label,
-            style = typography.monoValue.copy(fontSize = 11.sp, color = textColor),
+            style = typography.monoValue.copy(
+                fontSize = 10.5.sp,
+                letterSpacing = 0.2.sp,
+                color = textColor,
+            ),
             maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
+            softWrap = false,
         )
     }
 }
@@ -73,15 +77,19 @@ fun BracketReadoutRow(
         BasicText(
             text = label,
             style = typography.monoLabel,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
+            maxLines = 2,
+            softWrap = true,
+            modifier = Modifier
+                .weight(1f, fill = false)
+                .padding(end = 8.dp),
         )
         BasicText(
             text = "[$value]",
             style = typography.monoValue.copy(
                 color = valueColor ?: palette.primaryText,
             ),
-            maxLines = 1,
+            maxLines = 2,
+            softWrap = true,
         )
     }
 }

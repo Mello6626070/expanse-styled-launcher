@@ -35,6 +35,8 @@ data class CurrentWeatherDto(
     @SerialName("pressure_msl") val pressureMsl: Double = 1013.0,
     @SerialName("weather_code") val weatherCode: Int = 0,
     @SerialName("wind_speed_10m") val windSpeed10m: Double = 0.0,
+    @SerialName("wind_direction_10m") val windDirection10m: Double = 0.0,
+    @SerialName("wind_gusts_10m") val windGusts10m: Double? = null,
     @SerialName("uv_index") val uvIndex: Double? = null,
 )
 
@@ -43,6 +45,8 @@ data class HourlyWeatherDto(
     val time: List<String> = emptyList(),
     @SerialName("temperature_2m") val temperature2m: List<Double> = emptyList(),
     @SerialName("weather_code") val weatherCode: List<Int> = emptyList(),
+    @SerialName("wind_speed_10m") val windSpeed10m: List<Double> = emptyList(),
+    @SerialName("wind_direction_10m") val windDirection10m: List<Double> = emptyList(),
 )
 
 @Serializable
@@ -59,6 +63,8 @@ data class CachedHourlyDto(
     val temperatureC: Double,
     val conditionCode: Int,
     val conditionLabel: String,
+    val windKmh: Double = 0.0,
+    val windDirectionDegrees: Double = 0.0,
 )
 
 @Serializable
@@ -72,6 +78,7 @@ data class CachedDailyDto(
 
 @Serializable
 data class CachedWeatherPayload(
+    val schemaVersion: Int = 0,
     val queryKey: String,
     val locationLabel: String,
     val temperatureC: Double,
@@ -81,9 +88,13 @@ data class CachedWeatherPayload(
     val conditionCode: Int,
     val conditionLabel: String,
     val windKmh: Double,
+    val windDirectionDegrees: Double = 0.0,
+    val windGustsKmh: Double = 0.0,
     val humidityPercent: Int,
     val pressureHpa: Int,
     val uvIndex: Double,
+    val latitude: Double? = null,
+    val longitude: Double? = null,
     val hourly: List<CachedHourlyDto> = emptyList(),
     val daily: List<CachedDailyDto> = emptyList(),
     val fetchedAtMillis: Long,
@@ -98,15 +109,21 @@ data class CachedWeatherPayload(
             conditionCode = conditionCode,
             conditionLabel = conditionLabel,
             windKmh = windKmh,
+            windDirectionDegrees = windDirectionDegrees,
+            windGustsKmh = windGustsKmh,
             humidityPercent = humidityPercent,
             pressureHpa = pressureHpa,
             uvIndex = uvIndex,
+            latitude = latitude,
+            longitude = longitude,
             hourly = hourly.map {
                 HourlyForecast(
                     timeLabel = it.timeLabel,
                     temperatureC = it.temperatureC,
                     conditionCode = it.conditionCode,
                     conditionLabel = it.conditionLabel,
+                    windKmh = it.windKmh,
+                    windDirectionDegrees = it.windDirectionDegrees,
                 )
             },
             daily = daily.map {

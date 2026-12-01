@@ -10,7 +10,11 @@ import android.os.Build
 import android.os.Environment
 import android.os.Process
 import androidx.test.core.app.ApplicationProvider
+import android.app.PendingIntent
+import android.app.RemoteInput
 import com.handterminal.launcher.data.comms.NotificationBridge
+import com.handterminal.launcher.data.comms.NotificationReplyAction
+import com.handterminal.launcher.data.comms.TerminalNotificationListener
 import com.handterminal.launcher.domain.model.MediaState
 import com.handterminal.launcher.domain.model.NotificationItem
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -23,6 +27,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -147,6 +152,9 @@ class DeviceStatusAndNotificationBridgeTest {
 
         NotificationBridge.updateActiveNotifications(listOf(appItem, sysItem))
         assertEquals(2, NotificationBridge.notifications.value.size)
+        val initialList = NotificationBridge.notifications.value
+        NotificationBridge.updateActiveNotifications(listOf(appItem, sysItem))
+        assertSame(initialList, NotificationBridge.notifications.value)
 
         var dismissedKey: String? = null
         var clearedAll = false
@@ -182,5 +190,105 @@ class DeviceStatusAndNotificationBridgeTest {
 
         NotificationBridge.updateMediaState(null)
         assertNull(NotificationBridge.mediaState.value)
+    }
+
+    @Test
+    fun notificationBridgeOpenNotificationAndReplyHandlers() {
+        var openedKey: String? = null
+        var repliedKey: String? = null
+        var repliedMsg: String? = null
+
+        NotificationBridge.setOpenHandlerForTest { key ->
+            openedKey = key
+            true
+        }
+        NotificationBridge.setReplyHandlerForTest { key, text ->
+            repliedKey = key
+            repliedMsg = text
+            true
+        }
+
+        val openSuccess = NotificationBridge.openNotification("k1", context, "com.example.chat")
+        assertTrue(openSuccess)
+        assertEquals("k1", openedKey)
+
+        val replySuccess = NotificationBridge.sendReply(context, "k1", "Acknowledged")
+        assertTrue(replySuccess)
+        assertEquals("k1", repliedKey)
+        assertEquals("Acknowledged", repliedMsg)
+    }
+
+    @Test
+    @Suppress("DEPRECATION")
+    fun terminalNotificationListenerFindReplyActionDetectsRemoteInput() {
+        val listener = TerminalNotificationListener()
+        val emptyNotification = Notification()
+        assertNull(listener.findReplyAction(emptyNotification))
+
+        val remoteInput = RemoteInput.Builder("reply_key")
+            .setLabel("Reply")
+            .build()
+        val intent = Intent("com.example.REPLY")
+        val pendingIntent = PendingIntent.getBroadcast(
+            context,
+            0,
+            intent,
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val action = Notification.Action.Builder(0, "Reply", pendingIntent)
+            .addRemoteInput(remoteInput)
+            .build()
+
+        val notificationWithAction = Notification.Builder(context)
+            .setContentTitle("Chat")
+            .setContentText("Incoming message")
+            .addAction(action)
+            .build()
+
+        val replyPair = listener.findReplyAction(notificationWithAction)
+        assertNotNull(replyPair)
+        assertEquals("reply_key", replyPair?.second?.resultKey)
+    }
+
+    @Test
+    fun sendReplyDispatchesRemoteInputResultsToMutablePendingIntent() {
+        val remoteInput = RemoteInput.Builder("reply_key")
+            .setLabel("Reply")
+            .build()
+        val baseIntent = Intent("com.example.REPLY").setPackage(context.packageName)
+        val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        } else {
+            PendingIntent.FLAG_UPDATE_CURRENT
+        }
+        val pendingIntent = PendingIntent.getBroadcast(context, 42, baseIntent, flags)
+        val item = NotificationItem(
+            key = "msg-1",
+            packageName = "com.example.chat",
+            appLabel = "Chat",
+            title = "Alex",
+            text = "Hello",
+            canReply = true,
+        )
+        NotificationBridge.updateActiveNotifications(
+            items = listOf(item),
+            replies = mapOf(
+                "msg-1" to NotificationReplyAction(
+                    actionIntent = pendingIntent,
+                    remoteInputs = listOf(remoteInput),
+                    resultKey = "reply_key",
+                ),
+            ),
+        )
+
+        val sent = NotificationBridge.sendReply(context, "msg-1", "On my way")
+        assertTrue(sent)
+
+        val broadcasts = Shadows.shadowOf(context).broadcastIntents
+        val delivered = broadcasts.lastOrNull { it.action == "com.example.REPLY" }
+        assertNotNull(delivered)
+        val results = RemoteInput.getResultsFromIntent(delivered)
+        assertNotNull(results)
+        assertEquals("On my way", results?.getCharSequence("reply_key")?.toString())
     }
 }

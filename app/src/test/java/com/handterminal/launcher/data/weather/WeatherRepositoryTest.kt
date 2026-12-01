@@ -84,13 +84,23 @@ class WeatherRepositoryTest {
         assertEquals(14.0, fresh.lowTempC, 0.01)
         assertEquals("CLEAR", fresh.conditionLabel)
         assertEquals(12.5, fresh.windKmh, 0.01)
+        assertEquals(225.0, fresh.windDirectionDegrees, 0.01)
+        assertEquals(24.8, fresh.windGustsKmh, 0.01)
+        assertEquals(52.52, fresh.latitude!!, 0.001)
+        assertEquals(13.41, fresh.longitude!!, 0.001)
         assertEquals(58, fresh.humidityPercent)
         assertEquals(1016, fresh.pressureHpa)
         assertEquals(4.2, fresh.uvIndex, 0.01)
         assertEquals(5, fresh.hourly.size)
+        assertEquals(12.5, fresh.hourly[0].windKmh, 0.01)
+        assertEquals(225.0, fresh.hourly[0].windDirectionDegrees, 0.01)
         assertEquals(5, fresh.daily.size)
         assertFalse(fresh.isStale)
         assertEquals(2, server.requestCount)
+        server.takeRequest()
+        val forecastRequest = server.takeRequest()
+        assertTrue(forecastRequest.path!!.contains("wind_direction_10m"))
+        assertTrue(forecastRequest.path!!.contains("wind_gusts_10m"))
 
         // Within 30-minute TTL: returns cached snapshot without issuing an HTTP call
         nowMillis += 10 * 60_000L
@@ -102,6 +112,7 @@ class WeatherRepositoryTest {
         assertNotNull(cached)
         assertEquals(2, server.requestCount)
         assertFalse(cached!!.isStale)
+        assertEquals(225.0, cached.windDirectionDegrees, 0.01)
 
         // Past TTL (2 hours later) with server error: returns stale snapshot tagged CACHED 2H AGO
         nowMillis += 110 * 60_000L
@@ -115,6 +126,32 @@ class WeatherRepositoryTest {
         assertTrue(stale!!.isStale)
         assertEquals("CACHED 2H AGO", stale.staleAgeLabel)
         assertEquals(21.4, stale.temperatureC, 0.01)
+        assertEquals(225.0, stale.windDirectionDegrees, 0.01)
+        assertEquals(24.8, stale.windGustsKmh, 0.01)
+    }
+
+    @Test
+    fun legacyCacheWithoutSchemaVersionRefreshesEvenWithinTtl() = runTest {
+        val nowMillis = 1_700_000_000_000L
+        val baseUrl = server.url("/").toString().trimEnd('/')
+        val legacyJson = """
+            {"queryKey":"gps","locationLabel":"OLD CACHE","temperatureC":30.0,"feelsLikeC":32.0,"highTempC":31.0,"lowTempC":25.0,"conditionCode":0,"conditionLabel":"CLEAR","windKmh":19.7,"humidityPercent":66,"pressureHpa":1015,"uvIndex":6.7,"fetchedAtMillis":${nowMillis - 60_000L}}
+        """.trimIndent()
+        settingsStore.setCachedWeatherJson(legacyJson)
+
+        server.enqueue(MockResponse().setResponseCode(200).setBody(FORECAST_PAYLOAD))
+        val repo = WeatherRepository(
+            settingsStore = settingsStore,
+            forecastBaseUrl = baseUrl,
+            geocodingBaseUrl = baseUrl,
+            clockMillis = { nowMillis },
+        )
+
+        val updated = repo.getWeather(latitude = 13.93, longitude = 121.61)
+        assertNotNull(updated)
+        assertEquals(225.0, updated!!.windDirectionDegrees, 0.01)
+        assertEquals(24.8, updated.windGustsKmh, 0.01)
+        assertEquals(1, server.requestCount)
     }
 
     @Test
@@ -148,6 +185,8 @@ class WeatherRepositoryTest {
                 "pressure_msl": 1016.2,
                 "weather_code": 0,
                 "wind_speed_10m": 12.5,
+                "wind_direction_10m": 225.0,
+                "wind_gusts_10m": 24.8,
                 "uv_index": 4.2
               },
               "hourly": {
@@ -160,7 +199,9 @@ class WeatherRepositoryTest {
                   "2026-11-28T17:00"
                 ],
                 "temperature_2m": [21.4, 22.1, 23.0, 22.5, 20.8, 19.0],
-                "weather_code": [0, 1, 2, 2, 3, 61]
+                "weather_code": [0, 1, 2, 2, 3, 61],
+                "wind_speed_10m": [12.5, 14.0, 15.2, 13.8, 11.0, 9.5],
+                "wind_direction_10m": [225.0, 230.0, 240.0, 235.0, 220.0, 210.0]
               },
               "daily": {
                 "time": [

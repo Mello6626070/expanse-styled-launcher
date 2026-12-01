@@ -6,13 +6,13 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import com.handterminal.launcher.R
-import com.handterminal.launcher.domain.model.TerminalThemeId
 
 val ChakraPetchFontFamily = FontFamily(
     Font(R.font.chakra_petch_regular, FontWeight.Normal),
@@ -28,10 +28,9 @@ val JetBrainsMonoFontFamily = FontFamily(
     Font(R.font.jetbrains_mono_bold, FontWeight.Bold),
 )
 
-/** Matte OLED color tokens and single-preset accent colors. */
+/** Matte OLED color tokens with battery-reactive accent colors. */
 @Immutable
 data class TerminalPalette(
-    val themeId: TerminalThemeId,
     val baseSurface: Color,
     val cardFill: Color,
     val hairlineBorder: Color,
@@ -62,45 +61,41 @@ private val InactiveRingColor = Color(0x6BECEEF2)
 private val PrimaryTextColor = Color(0xFFECEEF2)
 private val SecondaryTextColor = Color(0xFF9AA3B0)
 
-/** Returns the matte OLED palette for [themeId]. */
-fun terminalPaletteFor(themeId: TerminalThemeId): TerminalPalette = when (themeId) {
-    TerminalThemeId.AMBER -> TerminalPalette(
-        themeId = themeId,
-        baseSurface = BaseSurfaceColor,
-        cardFill = CardFillColor,
-        hairlineBorder = HairlineBorderColor,
-        inactiveRing = InactiveRingColor,
-        primaryText = PrimaryTextColor,
-        secondaryText = SecondaryTextColor,
-        accent = Color(0xFFD49B42),
-        highlight = Color(0xFFE6C386),
-        alert = Color(0xFFD95C50),
-    )
+private val CyanAccent = Color(0xFF509EC2)
+private val CyanHighlight = Color(0xFF97CBE3)
+private val AmberAccent = Color(0xFFD49B42)
+private val AmberHighlight = Color(0xFFE6C386)
+private val CrimsonAccent = Color(0xFFC64B52)
+private val CrimsonHighlight = Color(0xFFE09499)
+private val AlertColor = Color(0xFFD95C50)
 
-    TerminalThemeId.CRIMSON -> TerminalPalette(
-        themeId = themeId,
+/**
+ * Returns the matte OLED palette interpolated by [batteryPercent] (0..100):
+ * 100%..50% Cyan to Amber, 50%..20% Amber to Crimson, <=20% Crimson.
+ */
+fun terminalPaletteForBattery(batteryPercent: Int): TerminalPalette {
+    val clamped = batteryPercent.coerceIn(0, 100)
+    val (accent, highlight) = when {
+        clamped >= 50 -> {
+            val t = (100 - clamped) / 50f
+            lerp(CyanAccent, AmberAccent, t) to lerp(CyanHighlight, AmberHighlight, t)
+        }
+        clamped > 20 -> {
+            val t = (50 - clamped) / 30f
+            lerp(AmberAccent, CrimsonAccent, t) to lerp(AmberHighlight, CrimsonHighlight, t)
+        }
+        else -> CrimsonAccent to CrimsonHighlight
+    }
+    return TerminalPalette(
         baseSurface = BaseSurfaceColor,
         cardFill = CardFillColor,
         hairlineBorder = HairlineBorderColor,
         inactiveRing = InactiveRingColor,
         primaryText = PrimaryTextColor,
         secondaryText = SecondaryTextColor,
-        accent = Color(0xFFC64B52),
-        highlight = Color(0xFFE09499),
-        alert = Color(0xFFD49142),
-    )
-
-    TerminalThemeId.CYAN -> TerminalPalette(
-        themeId = themeId,
-        baseSurface = BaseSurfaceColor,
-        cardFill = CardFillColor,
-        hairlineBorder = HairlineBorderColor,
-        inactiveRing = InactiveRingColor,
-        primaryText = PrimaryTextColor,
-        secondaryText = SecondaryTextColor,
-        accent = Color(0xFF509EC2),
-        highlight = Color(0xFF97CBE3),
-        alert = Color(0xFFD95C50),
+        accent = accent,
+        highlight = highlight,
+        alert = AlertColor,
     )
 }
 
@@ -166,18 +161,18 @@ fun defaultTerminalTypography(palette: TerminalPalette): TerminalTypography = Te
     ),
 )
 
-val LocalTerminalPalette = staticCompositionLocalOf { terminalPaletteFor(TerminalThemeId.AMBER) }
+val LocalTerminalPalette = staticCompositionLocalOf { terminalPaletteForBattery(100) }
 val LocalTerminalTypography = staticCompositionLocalOf {
-    defaultTerminalTypography(terminalPaletteFor(TerminalThemeId.AMBER))
+    defaultTerminalTypography(terminalPaletteForBattery(100))
 }
 
 /** Provides [LocalTerminalPalette] and [LocalTerminalTypography] without Material dependencies. */
 @Composable
 fun TerminalTheme(
-    themeId: TerminalThemeId = TerminalThemeId.AMBER,
+    batteryPercent: Int = 100,
     content: @Composable () -> Unit,
 ) {
-    val palette = terminalPaletteFor(themeId)
+    val palette = terminalPaletteForBattery(batteryPercent)
     val typography = defaultTerminalTypography(palette)
     CompositionLocalProvider(
         LocalTerminalPalette provides palette,

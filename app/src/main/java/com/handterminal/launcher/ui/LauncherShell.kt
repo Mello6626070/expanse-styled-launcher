@@ -10,6 +10,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -52,9 +58,24 @@ fun LauncherShell(
     val activeCategory = uiState.settings.categories.firstOrNull { it.id == uiState.activeCategoryId }
         ?: uiState.settings.categories.firstOrNull()
         ?: DefaultCategories.defaults().first()
-    val effectiveThemeId = activeCategory.themeOverride ?: uiState.settings.themeId
 
-    TerminalTheme(themeId = effectiveThemeId) {
+    var alertPulseTrigger by remember { mutableIntStateOf(0) }
+    var hasSeenInitialNotifications by remember { mutableStateOf(false) }
+    var previousNotificationKeys by remember { mutableStateOf<Set<String>>(emptySet()) }
+    LaunchedEffect(uiState.notifications) {
+        val currentKeys = uiState.notifications.map { it.key }.toSet()
+        if (!hasSeenInitialNotifications) {
+            hasSeenInitialNotifications = true
+        } else {
+            val hasNewAlert = uiState.notifications.any { !it.isOngoing && it.key !in previousNotificationKeys }
+            if (hasNewAlert) {
+                alertPulseTrigger++
+            }
+        }
+        previousNotificationKeys = currentKeys
+    }
+
+    TerminalTheme(batteryPercent = uiState.deviceStatus.batteryPercent) {
         val palette = TerminalTheme.palette
         val scrimAlpha = uiState.settings.backdropScrim.coerceIn(0.45f, 1.0f)
 
@@ -71,6 +92,7 @@ fun LauncherShell(
                 notchContourEnabled = uiState.settings.notchContourEnabled,
                 ambientWashEnabled = uiState.settings.ambientWashEnabled,
                 isCharging = uiState.deviceStatus.isCharging,
+                alertPulseTrigger = alertPulseTrigger,
             )
 
             Column(

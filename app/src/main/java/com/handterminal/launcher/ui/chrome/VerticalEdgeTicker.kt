@@ -32,7 +32,7 @@ import com.handterminal.launcher.domain.model.WeatherSnapshot
 import com.handterminal.launcher.ui.theme.TerminalTheme
 import kotlin.math.roundToInt
 
-/** Formats the right-edge vertical telemetry readout as `DATE // TEMP COND // PRESSURE`. */
+/** Formats the right-edge vertical telemetry readout as `DATE · TEMP COND · PRESSURE`. */
 fun formatEdgeTickerText(
     dateLabel: String,
     weather: WeatherSnapshot?,
@@ -41,7 +41,7 @@ fun formatEdgeTickerText(
     val upperDate = dateLabel.trim().uppercase()
     if (weather == null) {
         val unit = if (useFahrenheit) "F" else "C"
-        return "$upperDate // --$unit NO DATA // ---- HPA"
+        return "$upperDate · --$unit NO DATA · ---- HPA"
     }
     val tempValue = if (useFahrenheit) {
         (weather.temperatureC * 9.0 / 5.0 + 32.0).roundToInt()
@@ -50,11 +50,11 @@ fun formatEdgeTickerText(
     }
     val unit = if (useFahrenheit) "F" else "C"
     val condition = weather.conditionLabel.ifBlank { "CLEAR" }.uppercase()
-    return "$upperDate // $tempValue$unit $condition // ${weather.pressureHpa} HPA"
+    return "$upperDate · $tempValue$unit $condition · ${weather.pressureHpa} HPA"
 }
 
 /**
- * 20dp collapsible right-edge ticker displaying rotated `DATE // TEMP COND // PRESSURE` telemetry
+ * 20dp collapsible right-edge ticker displaying rotated `DATE · TEMP COND · PRESSURE` telemetry
  * and a solid square marker; tapping toggles the Weather screen.
  */
 @Composable
@@ -117,7 +117,6 @@ fun VerticalEdgeTicker(
                     style = typography.ticker.copy(color = palette.secondaryText),
                     maxLines = 1,
                     softWrap = false,
-                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }

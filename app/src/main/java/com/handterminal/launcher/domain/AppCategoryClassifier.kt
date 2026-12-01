@@ -20,8 +20,6 @@ object AppCategoryClassifier {
     private const val SYS_CATEGORY_MAPS_ALT = 6
     private const val SYS_CATEGORY_PRODUCTIVITY = 7
 
-    private const val MAX_AUTO_RAIL_APPS = 5
-
     private val commsKeywords = listOf(
         "dialer", "phone", "contacts", "mms", "messaging", "messages", "sms",
         "whatsapp", "telegram", "discord", "signal", "slack", "teams", "gmail", "mail", "outlook",
@@ -117,21 +115,20 @@ object AppCategoryClassifier {
                 else -> true
             }
         }
-        if (category.id == DefaultCategories.HOME_ID || category.id == DefaultCategories.SYSTEM_ID) {
-            return base
-        }
         val hasExplicitApps = base.any { it is RailItem.LaunchApp }
         if (hasExplicitApps) return base
 
-        val matchingApps = appsForCategory(category.id, apps, overrides)
-            .take(MAX_AUTO_RAIL_APPS)
-            .map { app ->
-                RailItem.LaunchApp(
-                    packageName = app.packageName,
-                    activityName = app.activityName,
-                    label = app.label,
-                )
-            }
+        val matchingApps = if (category.id == DefaultCategories.HOME_ID) {
+            apps.filter { DefaultCategories.HOME_ID in (overrides[it.packageName] ?: emptySet()) }
+        } else {
+            appsForCategory(category.id, apps, overrides)
+        }.map { app ->
+            RailItem.LaunchApp(
+                packageName = app.packageName,
+                activityName = app.activityName,
+                label = app.label,
+            )
+        }
         return base + matchingApps
     }
 

@@ -1,8 +1,19 @@
 package com.handterminal.launcher.ui.chrome
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
@@ -100,14 +111,16 @@ fun buildChamferFramePath(
 }
 
 /**
- * Draws the 1.35dp matte OLED chamfered perimeter bezel and optional 16% peak lower-dock radial
- * ambient wash inside `drawWithCache` to avoid per-frame allocations.
+ * Draws the 1.35dp matte OLED chamfered perimeter bezel, pulsating charging power glow when charging,
+ * and optional 16% peak lower-dock radial ambient wash inside `drawWithCache` to avoid per-frame allocations.
  */
 @Composable
 fun ChamferFrameOverlay(
     modifier: Modifier = Modifier,
     notchContourEnabled: Boolean = true,
     ambientWashEnabled: Boolean = true,
+    isCharging: Boolean = false,
+    alertPulseTrigger: Int = 0,
     cutoutRectsOverride: List<Rect>? = null,
 ) {
     val palette = TerminalTheme.palette
@@ -118,6 +131,32 @@ fun ChamferFrameOverlay(
         cutoutRectsOverride ?: view.rootWindowInsets?.displayCutout?.boundingRects?.map { r ->
             Rect(r.left.toFloat(), r.top.toFloat(), r.right.toFloat(), r.bottom.toFloat())
         }.orEmpty()
+    }
+
+    val infiniteTransition = rememberInfiniteTransition(label = "charging_frame_glow")
+    val chargingGlow by if (isCharging) {
+        infiniteTransition.animateFloat(
+            initialValue = 0.35f,
+            targetValue = 1.0f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 1500, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse,
+            ),
+            label = "frame_glow_pulse",
+        )
+    } else {
+        remember { mutableFloatStateOf(0f) }
+    }
+
+    val alertFlash = remember { Animatable(0f) }
+    LaunchedEffect(alertPulseTrigger) {
+        if (alertPulseTrigger > 0) {
+            alertFlash.snapTo(1f)
+            alertFlash.animateTo(
+                targetValue = 0f,
+                animationSpec = tween(durationMillis = 1000, easing = FastOutSlowInEasing),
+            )
+        }
     }
 
     Box(
@@ -150,7 +189,11 @@ fun ChamferFrameOverlay(
                 framePath.translate(Offset(halfStroke, halfStroke))
 
                 val frameStroke = Stroke(width = strokePx, join = StrokeJoin.Miter)
+                val outerGlowStroke = Stroke(width = 4.5.dp.toPx(), join = StrokeJoin.Miter)
+                val midGlowStroke = Stroke(width = 2.8.dp.toPx(), join = StrokeJoin.Miter)
                 val accentColor = palette.accent
+                val highlightColor = palette.highlight
+
                 val washBrush = if (ambientWashEnabled && size.width > 0f && size.height > 0f) {
                     Brush.radialGradient(
                         colors = listOf(
@@ -158,7 +201,7 @@ fun ChamferFrameOverlay(
                             accentColor.copy(alpha = 0.05f),
                             Color.Transparent,
                         ),
-                        center = Offset(size.width * 0.5f, size.height * 0.92f),
+                        center = Offset(size.width * 0.5f, size.height * 0.85f),
                         radius = size.width * 0.65f,
                     )
                 } else {
@@ -169,9 +212,50 @@ fun ChamferFrameOverlay(
                     if (washBrush != null) {
                         drawRect(brush = washBrush)
                     }
+
+                    val pulse = maxOf(
+                        if (isCharging) chargingGlow else 0f,
+                        alertFlash.value,
+                    )
+                    if (pulse > 0f && size.width > 0f && size.height > 0f) {
+                        drawRect(
+                            brush = Brush.radialGradient(
+                                colors = listOf(
+                                    accentColor.copy(alpha = 0.18f * pulse),
+                                    accentColor.copy(alpha = 0.05f * pulse),
+                                    Color.Transparent,
+                                ),
+                                center = Offset(size.width * 0.5f, 0f),
+                                radius = size.width * 0.75f,
+                            ),
+                        )
+                        drawRect(
+                            brush = Brush.radialGradient(
+                                colors = listOf(
+                                    highlightColor.copy(alpha = 0.14f * pulse),
+                                    accentColor.copy(alpha = 0.04f * pulse),
+                                    Color.Transparent,
+                                ),
+                                center = Offset(size.width * 0.5f, size.height),
+                                radius = size.width * 0.7f,
+                            ),
+                        )
+
+                        drawPath(
+                            path = framePath,
+                            color = accentColor.copy(alpha = 0.35f * pulse),
+                            style = outerGlowStroke,
+                        )
+                        drawPath(
+                            path = framePath,
+                            color = highlightColor.copy(alpha = 0.28f * pulse),
+                            style = midGlowStroke,
+                        )
+                    }
+
                     drawPath(
                         path = framePath,
-                        color = accentColor.copy(alpha = 0.72f),
+                        color = accentColor.copy(alpha = (0.72f + 0.28f * pulse).coerceIn(0f, 1f)),
                         style = frameStroke,
                     )
                 }

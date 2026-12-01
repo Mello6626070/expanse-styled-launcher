@@ -9,9 +9,16 @@ import android.location.Location
 import android.location.LocationManager
 import android.os.Build
 import android.os.CancellationSignal
+import android.os.Looper
 import androidx.core.content.ContextCompat
+import androidx.core.location.LocationListenerCompat
 import androidx.core.location.LocationManagerCompat
+import androidx.core.location.LocationRequestCompat
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -95,6 +102,58 @@ class LocationProvider(
         return cached
     }
 
+    /**
+     * Streams live [LocationFix] updates across enabled providers while collected,
+     * keeping the centered navigation viewport synchronized with device movement.
+     */
+    @SuppressLint("MissingPermission")
+    fun observeLocationUpdates(
+        minTimeMs: Long = 5_000L,
+        minDistanceMeters: Float = 10f,
+    ): Flow<LocationFix> = callbackFlow {
+        if (!hasLocationPermission()) {
+            close()
+            return@callbackFlow
+        }
+        val lm = locationManager
+        if (lm == null) {
+            close()
+            return@callbackFlow
+        }
+
+        val listener = LocationListenerCompat { location ->
+            launch {
+                trySend(toLocationFix(location))
+            }
+        }
+
+        val request = LocationRequestCompat.Builder(minTimeMs)
+            .setMinUpdateDistanceMeters(minDistanceMeters)
+            .setQuality(LocationRequestCompat.QUALITY_BALANCED_POWER_ACCURACY)
+            .build()
+
+        val activeProviders = candidateProviders(lm).filter { provider ->
+            provider != LocationManager.PASSIVE_PROVIDER &&
+                runCatching { lm.isProviderEnabled(provider) }.getOrDefault(false)
+        }
+
+        activeProviders.forEach { provider ->
+            runCatching {
+                LocationManagerCompat.requestLocationUpdates(
+                    lm,
+                    provider,
+                    request,
+                    listener,
+                    Looper.getMainLooper(),
+                )
+            }
+        }
+
+        awaitClose {
+            runCatching { LocationManagerCompat.removeUpdates(lm, listener) }
+        }
+    }
+
     @SuppressLint("MissingPermission")
     private suspend fun requestSingleLocation(
         lm: LocationManager,
@@ -156,7 +215,7 @@ class LocationProvider(
             listOfNotNull(
                 address.thoroughfare ?: address.subLocality,
                 address.locality ?: address.adminArea,
-            ).joinToString(" // ")
+            ).joinToString(", ")
                 .ifBlank { fallback }
                 .uppercase(Locale.US)
         }.getOrDefault(fallback)
