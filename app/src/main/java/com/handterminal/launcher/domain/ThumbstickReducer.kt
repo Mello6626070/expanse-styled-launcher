@@ -166,15 +166,6 @@ object ThumbstickReducer {
         if (state.focusZone == FocusZone.CONTENT) {
             return returnToRail(state)
         }
-        if (state.focusZone == FocusZone.CATEGORY_STRIP) {
-            if (state.resolvedRailItems.isNotEmpty()) {
-                return state.copy(focusZone = FocusZone.RAIL) to listOf(ThumbstickEffect.HapticDetent)
-            }
-            if (state.activeCategoryId != DefaultCategories.HOME_ID) {
-                return selectCategory(state, DefaultCategories.HOME_ID)
-            }
-            return state to emptyList()
-        }
         if (state.activeCategoryId != DefaultCategories.HOME_ID) {
             val (homeState, effects) = selectCategory(state, DefaultCategories.HOME_ID)
             return homeState.copy(
@@ -190,54 +181,11 @@ object ThumbstickReducer {
         event: ThumbstickEvent,
     ): Pair<LauncherUiState, List<ThumbstickEffect>> = when (state.focusZone) {
         FocusZone.RAIL -> reduceRail(state, event)
-        FocusZone.CATEGORY_STRIP -> reduceCategoryStrip(state, event)
+        FocusZone.CATEGORY_STRIP -> reduceRail(state, event)
         FocusZone.CONTENT -> reduceContent(state, event)
     }
 
     private fun reduceRail(
-        state: LauncherUiState,
-        event: ThumbstickEvent,
-    ): Pair<LauncherUiState, List<ThumbstickEffect>> {
-        val items = state.resolvedRailItems
-        if (items.isEmpty()) {
-            return when (event) {
-                is ThumbstickEvent.Move -> when (event.direction) {
-                    ThumbstickDirection.RIGHT, ThumbstickDirection.UP -> enterContent(state)
-                    ThumbstickDirection.DOWN ->
-                        state.copy(focusZone = FocusZone.CATEGORY_STRIP) to listOf(ThumbstickEffect.HapticDetent)
-                    ThumbstickDirection.LEFT -> state to emptyList()
-                }
-                ThumbstickEvent.Tap -> enterContent(state)
-                else -> state to emptyList()
-            }
-        }
-
-        val idx = state.railFocusIdx.coerceIn(0, items.lastIndex)
-        return when (event) {
-            is ThumbstickEvent.Move -> when (event.direction) {
-                ThumbstickDirection.UP -> {
-                    val prev = (idx - 1 + items.size) % items.size
-                    state.copy(railFocusIdx = prev) to listOf(ThumbstickEffect.HapticDetent)
-                }
-
-                ThumbstickDirection.DOWN -> {
-                    if (idx < items.lastIndex) {
-                        state.copy(railFocusIdx = idx + 1) to listOf(ThumbstickEffect.HapticDetent)
-                    } else {
-                        state.copy(focusZone = FocusZone.CATEGORY_STRIP) to listOf(ThumbstickEffect.HapticDetent)
-                    }
-                }
-
-                ThumbstickDirection.RIGHT -> enterContent(state)
-                ThumbstickDirection.LEFT -> state to emptyList()
-            }
-
-            ThumbstickEvent.Tap -> activateRailItem(state, items[idx])
-            else -> state to emptyList()
-        }
-    }
-
-    private fun reduceCategoryStrip(
         state: LauncherUiState,
         event: ThumbstickEvent,
     ): Pair<LauncherUiState, List<ThumbstickEffect>> {
@@ -247,18 +195,20 @@ object ThumbstickReducer {
 
         return when (event) {
             is ThumbstickEvent.Move -> when (event.direction) {
-                ThumbstickDirection.LEFT -> {
+                ThumbstickDirection.UP -> {
                     val nextIdx = (currentIdx - 1 + categories.size) % categories.size
-                    selectCategory(state, categories[nextIdx].id)
+                    val (nextState, effects) = selectCategory(state, categories[nextIdx].id)
+                    nextState.copy(railFocusIdx = nextIdx, focusZone = FocusZone.RAIL) to effects
                 }
 
-                ThumbstickDirection.RIGHT -> {
+                ThumbstickDirection.DOWN -> {
                     val nextIdx = (currentIdx + 1) % categories.size
-                    selectCategory(state, categories[nextIdx].id)
+                    val (nextState, effects) = selectCategory(state, categories[nextIdx].id)
+                    nextState.copy(railFocusIdx = nextIdx, focusZone = FocusZone.RAIL) to effects
                 }
 
-                ThumbstickDirection.UP -> returnToRail(state)
-                ThumbstickDirection.DOWN -> state to emptyList()
+                ThumbstickDirection.RIGHT -> enterContent(state)
+                ThumbstickDirection.LEFT -> state to emptyList()
             }
 
             ThumbstickEvent.Tap -> enterContent(state)
@@ -563,15 +513,11 @@ object ThumbstickReducer {
     }
 
     private fun returnToRail(state: LauncherUiState): Pair<LauncherUiState, List<ThumbstickEffect>> {
-        val nextZone = if (state.resolvedRailItems.isEmpty()) FocusZone.CATEGORY_STRIP else FocusZone.RAIL
-        val clampedIdx = if (state.resolvedRailItems.isEmpty()) {
-            0
-        } else {
-            state.railFocusIdx.coerceIn(0, state.resolvedRailItems.lastIndex)
-        }
+        val categories = visibleCategories(state)
+        val idx = categories.indexOfFirst { it.id == state.activeCategoryId }.coerceAtLeast(0)
         return state.copy(
-            focusZone = nextZone,
-            railFocusIdx = clampedIdx,
+            focusZone = FocusZone.RAIL,
+            railFocusIdx = idx,
             sidebarsOpen = true,
         ) to listOf(ThumbstickEffect.HapticDetent)
     }
