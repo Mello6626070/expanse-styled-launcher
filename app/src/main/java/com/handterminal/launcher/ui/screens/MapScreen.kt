@@ -277,7 +277,7 @@ fun HomeMapBackdrop(
 }
 
 @Composable
-private fun MapLibreViewHost(
+internal fun MapLibreViewHost(
     latitude: Double,
     longitude: Double,
     locationFix: LocationFix?,
@@ -402,7 +402,7 @@ private fun enableMapLibreLocation(
 }
 
 @Composable
-private fun OfflineCoordinateGrid(
+internal fun OfflineCoordinateGrid(
     modifier: Modifier = Modifier,
 ) {
     val palette = TerminalTheme.palette

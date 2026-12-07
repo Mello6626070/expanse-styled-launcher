@@ -395,6 +395,8 @@ fun CenterScreenHost(
                     getCachedIcon = callbacks.getCachedIcon,
                     loadIcon = callbacks.loadIcon,
                     isWaveformPaused = isWaveformPaused,
+                    locationFix = locationFix,
+                    onOpenInMaps = callbacks.onOpenInMaps,
                     modifier = modifier,
                 )
             }

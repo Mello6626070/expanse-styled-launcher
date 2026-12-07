@@ -176,7 +176,7 @@ class LauncherShellUiTest {
             deviceStatus = currentState.deviceStatus.copy(batteryPercent = 18),
         )
         composeRule.onNodeWithText("NAV · MAP").assertIsDisplayed()
-        composeRule.onNodeWithText("OPEN MAP >").assertIsDisplayed()
+        composeRule.onNodeWithText("OPEN IN MAPS >").assertIsDisplayed()
         composeRule.onNodeWithText("WEATHER").assertIsDisplayed()
         composeRule.onNodeWithText("NAV APPS").performScrollTo().assertIsDisplayed()
 

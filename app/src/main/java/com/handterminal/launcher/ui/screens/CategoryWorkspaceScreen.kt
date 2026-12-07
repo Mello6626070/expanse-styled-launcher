@@ -35,7 +35,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
@@ -43,6 +45,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.handterminal.launcher.data.map.LocationFix
+import com.handterminal.launcher.data.map.MapStyleConfig
 import com.handterminal.launcher.domain.model.AppEntry
 import com.handterminal.launcher.domain.model.CategoryModule
 import com.handterminal.launcher.domain.model.LauncherCategory
@@ -90,6 +94,8 @@ fun CategoryWorkspaceScreen(
     loadIcon: suspend (AppEntry) -> ImageBitmap?,
     modifier: Modifier = Modifier,
     isWaveformPaused: Boolean = false,
+    locationFix: LocationFix? = null,
+    onOpenInMaps: (Double, Double) -> Unit = { _, _ -> },
 ) {
     val palette = TerminalTheme.palette
     val typography = TerminalTheme.typography
@@ -366,44 +372,65 @@ fun CategoryWorkspaceScreen(
                 }
 
                 CategoryModule.NAV_PREVIEW -> {
+                    val context = LocalContext.current
+                    val mapAvailable = remember(context) { MapStyleConfig.ensureInitialized(context) }
+                    val centerLat = locationFix?.latitude ?: MapStyleConfig.DEFAULT_LATITUDE
+                    val centerLon = locationFix?.longitude ?: MapStyleConfig.DEFAULT_LONGITUDE
+                    val areaLabel = locationFix?.areaLabel ?: "OFFLINE GRID"
+
                     ChamferCard(
                         title = "NAV · MAP",
                         headerTrailing = {
                             TerminalChip(
-                                label = "OPEN MAP >",
+                                label = "OPEN IN MAPS >",
                                 active = true,
-                                onClick = { onOpenTool(LauncherTool.NAV_MAP) },
+                                onClick = { onOpenInMaps(centerLat, centerLon) },
                             )
                         },
                     ) {
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(100.dp)
+                                .height(150.dp)
+                                .clip(RoundedCornerShape(4.dp))
                                 .border(1.dp, palette.hairlineBorder, RoundedCornerShape(4.dp))
-                                .background(palette.baseSurface.copy(alpha = 0.7f))
-                                .clickable(role = Role.Button) { onOpenTool(LauncherTool.NAV_MAP) },
+                                .background(palette.baseSurface),
                             contentAlignment = Alignment.Center,
                         ) {
+                            if (mapAvailable) {
+                                MapLibreViewHost(
+                                    latitude = centerLat,
+                                    longitude = centerLon,
+                                    locationFix = locationFix,
+                                    locationPermissionGranted = uiState.locationPermissionGranted,
+                                    accentColorArgb = palette.accent.toArgb(),
+                                    recenterNonce = 0,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                            } else {
+                                OfflineCoordinateGrid(modifier = Modifier.fillMaxSize())
+                            }
                             Canvas(modifier = Modifier.fillMaxSize()) {
-                                val step = 20.dp.toPx()
-                                val gridColor = palette.accent.copy(alpha = 0.16f)
-                                var x = step
-                                while (x < size.width) {
-                                    drawLine(gridColor, Offset(x, 0f), Offset(x, size.height), strokeWidth = 1f)
-                                    x += step
-                                }
-                                var y = step
-                                while (y < size.height) {
-                                    drawLine(gridColor, Offset(0f, y), Offset(size.width, y), strokeWidth = 1f)
-                                    y += step
-                                }
                                 drawCircle(
                                     color = palette.accent,
-                                    radius = 4.dp.toPx(),
+                                    radius = 3.5.dp.toPx(),
                                     center = Offset(size.width * 0.5f, size.height * 0.5f),
                                 )
                             }
+                        }
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            BasicText(
+                                text = areaLabel.uppercase(),
+                                style = typography.monoLabel.copy(color = palette.primaryText),
+                            )
+                            BasicText(
+                                text = String.format(Locale.US, "%.4f, %.4f", centerLat, centerLon),
+                                style = typography.ticker.copy(color = palette.secondaryText),
+                            )
                         }
                     }
 
