@@ -61,7 +61,7 @@ class SettingsStoreTest {
         val defaults = settingsStore.settings.first()
         assertEquals(LauncherSettings(), defaults)
         assertEquals(0.72f, defaults.backdropScrim, 0.001f)
-        assertTrue(defaults.notchContourEnabled)
+        assertFalse(defaults.notchContourEnabled)
         assertTrue(defaults.ambientWashEnabled)
         assertFalse(defaults.homeMapBackdrop)
         assertEquals(IconMode.MONOCHROME_RING, defaults.iconMode)

@@ -68,9 +68,7 @@ fun TopStatusBar(
         modifier = modifier
             .fillMaxWidth()
             .windowInsetsPadding(
-                WindowInsets.displayCutout
-                    .union(WindowInsets.statusBars)
-                    .only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
+                WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal),
             )
             .height(28.dp)
             .padding(horizontal = 16.dp),

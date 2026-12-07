@@ -88,7 +88,7 @@ fun LauncherShell(
             )
 
             ChamferFrameOverlay(
-                notchContourEnabled = uiState.settings.notchContourEnabled,
+                notchContourEnabled = false,
                 ambientWashEnabled = uiState.settings.ambientWashEnabled,
                 isCharging = uiState.deviceStatus.isCharging,
                 alertPulseTrigger = alertPulseTrigger,

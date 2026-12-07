@@ -280,7 +280,7 @@ data class ControlsState(
 /** Persisted user preferences backed by Jetpack DataStore. */
 data class LauncherSettings(
     val backdropScrim: Float = 0.72f,
-    val notchContourEnabled: Boolean = true,
+    val notchContourEnabled: Boolean = false,
     val ambientWashEnabled: Boolean = true,
     val homeMapBackdrop: Boolean = false,
     val iconMode: IconMode = IconMode.MONOCHROME_RING,
