@@ -39,10 +39,10 @@ class AppCategoryClassifierTest {
     }
 
     @Test
-    fun defaultCategoriesContainNineApprovedCategories() {
+    fun defaultCategoriesContainTenApprovedCategories() {
         val defaults = DefaultCategories.defaults()
         assertEquals(
-            listOf("home", "comms", "social", "media", "web", "files", "nav", "system", "finance"),
+            listOf("home", "comms", "web", "social", "media", "files", "nav", "finance", "system", "all_apps"),
             defaults.map(LauncherCategory::id),
         )
     }
@@ -50,6 +50,7 @@ class AppCategoryClassifierTest {
     @Test
     fun resolveRailItemsAppendsAllMatchingCategoryAppsAfterPinnedTools() {
         val media = DefaultCategories.defaults().first { it.id == "media" }
+            .copy(railItems = listOf(RailItem.OpenTool(com.handterminal.launcher.domain.model.LauncherTool.CONTROLS, "VOL")))
         val apps = (1..7).map { idx ->
             AppEntry(packageName = "com.spotify.music$idx", label = "Music $idx", systemCategory = 0)
         }

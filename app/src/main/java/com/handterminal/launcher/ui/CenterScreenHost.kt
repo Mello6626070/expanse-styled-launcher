@@ -307,8 +307,24 @@ fun CenterScreenHost(
             )
         }
 
+        LauncherTool.NAV_MAP -> NavScreen(
+            uiState = uiState,
+            locationFix = locationFix,
+            recenterNonce = recenterNonce,
+            isWaveformPaused = isWaveformPaused,
+            onToggleGrid = callbacks.onToggleMapGrid,
+            onToggleWindLayer = callbacks.onToggleWindLayer,
+            onToggleWeatherDrawer = callbacks.onToggleWeatherDrawer,
+            onRecenter = callbacks.onRecenterMap,
+            onRefreshWeather = callbacks.onRefreshWeather,
+            onApplyManualCity = callbacks.onApplyManualCity,
+            onResetManualCity = callbacks.onResetManualCity,
+            onOpenInMaps = callbacks.onOpenInMaps,
+            onRequestLocationAccess = callbacks.onRequestLocationAccess,
+            modifier = modifier,
+        )
+
         LauncherTool.WEATHER_DRAWER,
-        LauncherTool.NAV_MAP,
         null,
         -> {
             if (CategoryModule.NAV_MAP in activeCategory.modules) {
@@ -326,6 +342,27 @@ fun CenterScreenHost(
                     onResetManualCity = callbacks.onResetManualCity,
                     onOpenInMaps = callbacks.onOpenInMaps,
                     onRequestLocationAccess = callbacks.onRequestLocationAccess,
+                    modifier = modifier,
+                )
+            } else if (CategoryModule.ALL_APPS in activeCategory.modules) {
+                AppDrawerScreen(
+                    uiState = uiState,
+                    onSearchQueryChange = callbacks.onSearchQueryChange,
+                    onNavigateHome = { callbacks.onEvent(ThumbstickEvent.CloseTool) },
+                    onOpenSettings = callbacks.onOpenSettings,
+                    onLaunchApp = callbacks.onLaunchApp,
+                    onPinLeftDock = callbacks.onPinLeftDock,
+                    onPinRightDock = callbacks.onPinRightDock,
+                    onLaunchShortcut = callbacks.onLaunchShortcut,
+                    onToggleHideApp = { app -> callbacks.onToggleHidePackage(app.packageName) },
+                    onOpenAppInfo = callbacks.onOpenAppInfo,
+                    onUninstallApp = callbacks.onUninstallApp,
+                    requestSearchFocus = requestSearchFocus,
+                    onSearchFocusHandled = callbacks.onSearchFocusHandled,
+                    onSetAppCategories = callbacks.onSetAppCategories,
+                    showBackButton = false,
+                    getCachedIcon = callbacks.getCachedIcon,
+                    loadIcon = callbacks.loadIcon,
                     modifier = modifier,
                 )
             } else {

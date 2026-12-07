@@ -118,6 +118,7 @@ fun AppDrawerScreen(
     requestSearchFocus: Boolean = false,
     onSearchFocusHandled: () -> Unit = {},
     onSetAppCategories: (String, Set<String>) -> Unit = { _, _ -> },
+    showBackButton: Boolean = true,
     getCachedIcon: (AppEntry) -> ImageBitmap? = { null },
     loadIcon: suspend (AppEntry) -> ImageBitmap? = { null },
 ) {
@@ -157,11 +158,13 @@ fun AppDrawerScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                ActionChip(
-                    label = "< HOME",
-                    onClick = onNavigateHome,
-                    modifier = Modifier.testTag("drawer_home_chip"),
-                )
+                if (showBackButton) {
+                    ActionChip(
+                        label = "< HOME",
+                        onClick = onNavigateHome,
+                        modifier = Modifier.testTag("drawer_home_chip"),
+                    )
+                }
 
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),

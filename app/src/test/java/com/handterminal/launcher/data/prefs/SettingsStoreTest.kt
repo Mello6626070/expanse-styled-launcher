@@ -164,7 +164,7 @@ class SettingsStoreTest {
         settingsStore.saveWebBookmarks(listOf(WebBookmark("u1", "Docs", "https://example.com")))
 
         val updated = settingsStore.settings.first()
-        assertEquals(10, updated.categories.size)
+        assertEquals(11, updated.categories.size)
         assertEquals(custom, updated.categories.last())
         assertEquals(setOf("custom_lab", "system"), updated.appCategoryOverrides["com.termux"])
         assertEquals("Dijkstra weights", updated.scratchpadText)

@@ -1,5 +1,7 @@
 package com.handterminal.launcher.ui.screens
 
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -30,11 +32,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.handterminal.launcher.domain.model.AppEntry
@@ -322,7 +328,15 @@ fun CategoryWorkspaceScreen(
                 }
 
                 CategoryModule.STORAGE_SUMMARY -> {
-                    ChamferCard(title = "STORAGE") {
+                    ChamferCard(
+                        title = "STORAGE",
+                        headerTrailing = {
+                            TerminalChip(
+                                label = "OPEN >",
+                                onClick = { onOpenTool(LauncherTool.STORAGE_VIEW) },
+                            )
+                        },
+                    ) {
                         BracketReadoutRow("CAPACITY", uiState.deviceStatus.storageSummary)
                     }
                 }
@@ -342,13 +356,81 @@ fun CategoryWorkspaceScreen(
                         BracketReadoutRow("VOLUME", "${c.volumePercent}%")
                         BracketReadoutRow("WI-FI", c.internetSummary)
                         BracketReadoutRow("DND", if (c.dndEnabled) "ON" else "OFF")
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            TerminalChip(label = "CTRL", onClick = { onOpenTool(LauncherTool.CONTROLS) })
+                            TerminalChip(label = "CATS", onClick = { onOpenTool(LauncherTool.CATEGORY_EDITOR) })
+                            TerminalChip(label = "SET", onClick = { onOpenTool(LauncherTool.SETTINGS) })
+                        }
                     }
                 }
 
+                CategoryModule.NAV_PREVIEW -> {
+                    val weatherLabel = uiState.weather?.let { w ->
+                        val temp = if (uiState.settings.useFahrenheit) "${(w.temperatureC * 9 / 5 + 32).toInt()}F" else "${w.temperatureC.toInt()}C"
+                        "$temp ${w.conditionLabel.uppercase()}"
+                    } ?: "ATMOS READY"
+                    ChamferCard(
+                        title = "NAV · ATMOS",
+                        headerTrailing = {
+                            TerminalChip(
+                                label = "OPEN MAP >",
+                                active = true,
+                                onClick = { onOpenTool(LauncherTool.NAV_MAP) },
+                            )
+                        },
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(100.dp)
+                                .border(1.dp, palette.hairlineBorder, RoundedCornerShape(4.dp))
+                                .background(palette.baseSurface.copy(alpha = 0.7f))
+                                .clickable(role = Role.Button) { onOpenTool(LauncherTool.NAV_MAP) },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Canvas(modifier = Modifier.fillMaxSize()) {
+                                val step = 20.dp.toPx()
+                                val gridColor = palette.accent.copy(alpha = 0.16f)
+                                var x = step
+                                while (x < size.width) {
+                                    drawLine(gridColor, Offset(x, 0f), Offset(x, size.height), strokeWidth = 1f)
+                                    x += step
+                                }
+                                var y = step
+                                while (y < size.height) {
+                                    drawLine(gridColor, Offset(0f, y), Offset(size.width, y), strokeWidth = 1f)
+                                    y += step
+                                }
+                                drawCircle(
+                                    color = palette.accent,
+                                    radius = 4.dp.toPx(),
+                                    center = Offset(size.width * 0.5f, size.height * 0.5f),
+                                )
+                            }
+                            BasicText(
+                                text = weatherLabel,
+                                style = typography.ticker.copy(color = palette.highlight),
+                                modifier = Modifier
+                                    .align(Alignment.BottomEnd)
+                                    .padding(6.dp),
+                            )
+                        }
+                    }
+                }
+
+                CategoryModule.CATEGORY_APPS -> {
+                    CategoryAppsCard(
+                        title = "${category.label.uppercase()} APPS",
+                        apps = uiState.categoryApps,
+                        onLaunchApp = onLaunchApp,
+                        getCachedIcon = getCachedIcon,
+                        loadIcon = loadIcon,
+                    )
+                }
+
                 CategoryModule.PINNED_APPS,
-                CategoryModule.CATEGORY_APPS,
                 CategoryModule.NAV_MAP,
-                CategoryModule.NAV_PREVIEW,
                 CategoryModule.ALL_APPS,
                 -> Unit
             }
@@ -597,3 +679,100 @@ private fun WebSearchModuleCard(
 }
 
 
+
+@Composable
+private fun CategoryAppsCard(
+    title: String,
+    apps: List<AppEntry>,
+    onLaunchApp: (AppEntry) -> Unit,
+    getCachedIcon: (AppEntry) -> ImageBitmap?,
+    loadIcon: suspend (AppEntry) -> ImageBitmap?,
+) {
+    val palette = TerminalTheme.palette
+    val typography = TerminalTheme.typography
+
+    ChamferCard(
+        title = title,
+        headerTrailing = {
+            BasicText(
+                text = "${apps.size} APPS",
+                style = typography.ticker.copy(color = palette.secondaryText),
+            )
+        },
+    ) {
+        if (apps.isEmpty()) {
+            BasicText(
+                text = "NO APPS ASSIGNED",
+                style = typography.ticker.copy(color = palette.secondaryText),
+            )
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                apps.chunked(3).forEach { rowApps ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        rowApps.forEach { app ->
+                            var icon by remember(app.packageName, app.activityName) {
+                                mutableStateOf(getCachedIcon(app))
+                            }
+                            LaunchedEffect(app.packageName, app.activityName) {
+                                if (icon == null) {
+                                    icon = loadIcon(app)
+                                }
+                            }
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .border(1.dp, palette.hairlineBorder, RoundedCornerShape(4.dp))
+                                    .background(palette.baseSurface.copy(alpha = 0.65f), RoundedCornerShape(4.dp))
+                                    .clickable(role = Role.Button) { onLaunchApp(app) }
+                                    .padding(horizontal = 6.dp, vertical = 8.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(5.dp),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(34.dp)
+                                        .clip(CircleShape)
+                                        .border(1.dp, palette.accent.copy(alpha = 0.5f), CircleShape)
+                                        .background(palette.accent.copy(alpha = 0.1f)),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    if (icon != null) {
+                                        Image(
+                                            bitmap = icon!!,
+                                            contentDescription = null,
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier
+                                                .size(28.dp)
+                                                .clip(CircleShape),
+                                        )
+                                    } else {
+                                        BasicText(
+                                            text = app.label.take(2).uppercase(),
+                                            style = typography.monoLabel.copy(color = palette.highlight),
+                                        )
+                                    }
+                                }
+                                BasicText(
+                                    text = app.label,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    style = typography.ticker.copy(
+                                        color = palette.primaryText,
+                                        textAlign = TextAlign.Center,
+                                    ),
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            }
+                        }
+                        repeat(3 - rowApps.size) {
+                            Spacer(modifier = Modifier.weight(1f))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

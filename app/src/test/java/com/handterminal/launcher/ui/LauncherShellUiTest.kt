@@ -140,21 +140,16 @@ class LauncherShellUiTest {
         composeRule.onNodeWithText("HOME APPS (3)").assertDoesNotExist()
         composeRule.onNodeWithTag("left_rail").assertIsDisplayed()
         composeRule.onNodeWithTag("vertical_edge_ticker").assertIsDisplayed()
-        composeRule.onNodeWithTag("category_strip").assertIsDisplayed()
+        composeRule.onNodeWithTag("category_strip").assertDoesNotExist()
 
         // Switch through categories and tool overlays, verifying no top-bar model label or banned sci-fi copy
         val bannedTerms = listOf("HOLOGRAM", "QUANTUM", "EPSTEIN", "NEURAL LINK", "LAUNCHING...")
 
         currentState = currentState.copy(
             activeCategoryId = DefaultCategories.MEDIA_ID,
-            resolvedRailItems = listOf(
-                com.handterminal.launcher.domain.model.RailItem.OpenTool(LauncherTool.CONTROLS, "VOL"),
-                com.handterminal.launcher.domain.model.RailItem.LaunchApp("com.example.alpha", "Main", "Alpha"),
-            ),
         )
         composeRule.onNodeWithText("ACTIVE MEDIA").assertIsDisplayed()
-        composeRule.onNodeWithText("MEDIA APPS (3)").assertDoesNotExist()
-        composeRule.onNodeWithContentDescription("Alpha").assertIsDisplayed()
+        composeRule.onNodeWithText("MEDIA APPS").assertIsDisplayed()
 
         currentState = currentState.copy(activeCategoryId = DefaultCategories.WEB_ID)
         composeRule.onNodeWithText("WEB SEARCH & LINKS").assertIsDisplayed()
@@ -165,6 +160,13 @@ class LauncherShellUiTest {
         currentState = currentState.copy(
             activeCategoryId = DefaultCategories.NAV_ID,
             deviceStatus = currentState.deviceStatus.copy(batteryPercent = 18),
+        )
+        composeRule.onNodeWithText("NAV · ATMOS").assertIsDisplayed()
+        composeRule.onNodeWithText("OPEN MAP >").assertIsDisplayed()
+        composeRule.onNodeWithText("NAV APPS").assertIsDisplayed()
+
+        currentState = currentState.copy(
+            activeToolOverlay = LauncherTool.NAV_MAP,
         )
         composeRule.onAllNodesWithText("NAV")[0].assertIsDisplayed()
         composeRule.onNodeWithTag("map_zoom_in").assertDoesNotExist()
