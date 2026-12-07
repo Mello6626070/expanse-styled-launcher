@@ -212,13 +212,13 @@ fun ArcDock(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = 26.dp, bottom = 34.dp),
+                .padding(top = 22.dp, bottom = 64.dp),
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
                 modifier = Modifier
-                    .size(68.dp)
+                    .size(84.dp)
                     .testTag("dock_sidebar_toggle")
                     .clip(CircleShape)
                     .semantics { contentDescription = "Toggle sidebar" }
@@ -229,7 +229,7 @@ fun ArcDock(
                     },
                 contentAlignment = Alignment.Center,
             ) {
-                Canvas(modifier = Modifier.size(68.dp)) {
+                Canvas(modifier = Modifier.size(84.dp)) {
                     drawCircle(color = palette.cardFill)
                     drawCircle(
                         color = if (sidebarsOpen) palette.accent else palette.inactiveRing,
@@ -281,7 +281,7 @@ fun ArcDock(
                     )
                 }
 
-                Canvas(modifier = Modifier.size(26.dp)) {
+                Canvas(modifier = Modifier.size(32.dp)) {
                     drawCircle(
                         color = if (sidebarsOpen) palette.accent.copy(alpha = 0.28f) else palette.hairlineBorder,
                     )
