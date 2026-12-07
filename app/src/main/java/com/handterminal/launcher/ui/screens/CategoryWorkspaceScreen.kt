@@ -422,13 +422,21 @@ fun CategoryWorkspaceScreen(
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
                             BasicText(
                                 text = areaLabel.uppercase(),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                                 style = typography.monoLabel.copy(color = palette.primaryText),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(end = 8.dp),
                             )
                             BasicText(
                                 text = String.format(Locale.US, "%.4f, %.4f", centerLat, centerLon),
+                                maxLines = 1,
+                                softWrap = false,
                                 style = typography.ticker.copy(color = palette.secondaryText),
                             )
                         }
