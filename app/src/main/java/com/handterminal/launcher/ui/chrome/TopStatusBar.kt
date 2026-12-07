@@ -15,10 +15,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
@@ -28,7 +25,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -40,9 +36,8 @@ import com.handterminal.launcher.domain.model.DeviceStatus
 import com.handterminal.launcher.ui.theme.TerminalTheme
 
 /**
- * Top HUD bar displaying battery fill bar and `[XX%]` on the left, paired with three geometric
- * glyphs (network, signal, power), a solid square marker, and a JetBrains Mono clock on the right.
- * Intentionally omits device model names and transient action toast banners.
+ * Top HUD bar engineered for center notches, punch-holes, and floating islands:
+ * left battery cluster and right signal/alerts/clock cluster flank a 124dp center dead-zone.
  */
 @Composable
 fun TopStatusBar(
@@ -60,8 +55,6 @@ fun TopStatusBar(
     } else {
         palette.accent
     }
-    val hasNetwork = deviceStatus.networkSummary.isNotBlank() &&
-        !deviceStatus.networkSummary.equals("OFFLINE", ignoreCase = true)
     val signalBars = deviceStatus.signalBars.coerceIn(0, 4)
 
     Row(
@@ -71,17 +64,18 @@ fun TopStatusBar(
                 WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal),
             )
             .height(28.dp)
-            .padding(horizontal = 16.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
+            .padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        // Left cluster: battery bar + percentage
         Row(
+            modifier = Modifier.weight(1f),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.Start),
         ) {
             Canvas(
                 modifier = Modifier
-                    .width(38.dp)
+                    .width(28.dp)
                     .height(10.dp)
                     .semantics { contentDescription = "Battery $clampedBattery%" },
             ) {
@@ -114,47 +108,28 @@ fun TopStatusBar(
 
             BasicText(
                 text = "[$clampedBattery%]",
+                maxLines = 1,
+                softWrap = false,
                 style = typography.monoValue.copy(color = palette.primaryText),
             )
         }
 
-        Spacer(
-            modifier = Modifier
-                .weight(1f)
-                .widthIn(min = 72.dp),
-        )
+        // Center dead-zone reserved for punch-hole, notch, or floating island
+        Spacer(modifier = Modifier.width(124.dp))
 
+        // Right cluster: signal bars, compact unread count badge, and clock
         Row(
+            modifier = Modifier.weight(1f),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.End),
         ) {
-            // Network glyph
             Canvas(
                 modifier = Modifier
-                    .size(13.dp)
-                    .semantics { contentDescription = "Network glyph" },
-            ) {
-                val color = if (hasNetwork) palette.primaryText else palette.inactiveRing
-                val stroke = 1.2.dp.toPx()
-                val cx = size.width * 0.5f
-                val cy = size.height * 0.5f
-                drawLine(color, Offset(cx, 1.dp.toPx()), Offset(size.width - 1.dp.toPx(), cy), strokeWidth = stroke)
-                drawLine(color, Offset(size.width - 1.dp.toPx(), cy), Offset(cx, size.height - 1.dp.toPx()), strokeWidth = stroke)
-                drawLine(color, Offset(cx, size.height - 1.dp.toPx()), Offset(1.dp.toPx(), cy), strokeWidth = stroke)
-                drawLine(color, Offset(1.dp.toPx(), cy), Offset(cx, 1.dp.toPx()), strokeWidth = stroke)
-                if (hasNetwork) {
-                    drawCircle(color = palette.accent, radius = 1.8.dp.toPx(), center = Offset(cx, cy))
-                }
-            }
-
-            // Signal bars glyph
-            Canvas(
-                modifier = Modifier
-                    .size(13.dp)
+                    .size(11.dp)
                     .semantics { contentDescription = "Signal glyph" },
             ) {
                 val barCount = 4
-                val gap = 1.5.dp.toPx()
+                val gap = 1.2.dp.toPx()
                 val barW = ((size.width - gap * (barCount - 1)) / barCount).coerceAtLeast(1f)
                 for (i in 0 until barCount) {
                     val fraction = (i + 1) / barCount.toFloat()
@@ -166,44 +141,12 @@ fun TopStatusBar(
                 }
             }
 
-            // Power glyph
-            Canvas(
-                modifier = Modifier
-                    .size(13.dp)
-                    .semantics { contentDescription = "Power glyph" },
-            ) {
-                val color = palette.secondaryText
-                val stroke = 1.3.dp.toPx()
-                val pad = 2.dp.toPx()
-                drawArc(
-                    color = color,
-                    startAngle = -50f,
-                    sweepAngle = 280f,
-                    useCenter = false,
-                    topLeft = Offset(pad, pad),
-                    size = Size(size.width - pad * 2f, size.height - pad * 2f),
-                    style = Stroke(width = stroke, cap = StrokeCap.Square),
-                )
-                drawLine(
-                    color = color,
-                    start = Offset(size.width * 0.5f, 1.dp.toPx()),
-                    end = Offset(size.width * 0.5f, size.height * 0.52f),
-                    strokeWidth = stroke,
-                    cap = StrokeCap.Square,
-                )
-            }
-
-            // Solid square marker
-            Canvas(modifier = Modifier.size(5.dp)) {
-                drawRect(color = palette.accent)
-            }
-
-            Spacer(modifier = Modifier.width(2.dp))
-
             val alertBorder = if (unreadCount > 0) palette.accent else palette.hairlineBorder
             val alertTextColor = if (unreadCount > 0) palette.accent else palette.secondaryText
             BasicText(
-                text = if (unreadCount > 0) "ALERTS [$unreadCount]" else "ALERTS",
+                text = "[$unreadCount]",
+                maxLines = 1,
+                softWrap = false,
                 style = typography.ticker.copy(
                     fontSize = 9.sp,
                     lineHeight = 10.sp,
@@ -216,13 +159,13 @@ fun TopStatusBar(
                     .background(if (unreadCount > 0) palette.accent.copy(alpha = 0.12f) else palette.baseSurface.copy(alpha = 0.3f))
                     .semantics { contentDescription = "Open notifications" }
                     .clickable(role = Role.Button, onClick = onOpenNotifications)
-                    .padding(horizontal = 5.dp, vertical = 2.dp),
+                    .padding(horizontal = 4.dp, vertical = 2.dp),
             )
-
-            Spacer(modifier = Modifier.width(2.dp))
 
             BasicText(
                 text = clockText,
+                maxLines = 1,
+                softWrap = false,
                 style = typography.monoValue.copy(color = palette.primaryText),
             )
         }

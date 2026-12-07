@@ -301,10 +301,11 @@ class OuterChromeTest {
         }
 
         val batteryBounds = composeRule.onNodeWithText("[84%]").fetchSemanticsNode().boundsInRoot
+        val alertsBounds = composeRule.onNodeWithTag("top_alerts_badge").fetchSemanticsNode().boundsInRoot
         val clockBounds = composeRule.onNodeWithText("00:29").fetchSemanticsNode().boundsInRoot
-        val center = (batteryBounds.left + clockBounds.right) * 0.5f
-        assertTrue("Battery readout ($batteryBounds) should stay left of center ($center)", batteryBounds.right < center)
-        assertTrue("Clock readout ($clockBounds) should stay right of center ($center)", clockBounds.left > center)
+        val centerGap = alertsBounds.left - batteryBounds.right
+        assertTrue("Center cutout gap should be at least 120px, was $centerGap", centerGap >= 120f)
+        assertTrue("Clock ($clockBounds) should sit right of alerts ($alertsBounds)", clockBounds.left >= alertsBounds.right)
         assertTrue("Battery readout should stay anchored near left edge, was ${batteryBounds.left}", batteryBounds.left < 75f)
     }
 
@@ -334,7 +335,7 @@ class OuterChromeTest {
         }
 
         composeRule.onNodeWithText("[92%]").assertIsDisplayed()
-        composeRule.onNodeWithContentDescription("Power glyph").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Signal glyph").assertIsDisplayed()
     }
 
     @Test
