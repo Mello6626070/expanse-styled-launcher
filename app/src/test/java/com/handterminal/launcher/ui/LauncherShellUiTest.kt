@@ -178,7 +178,6 @@ class LauncherShellUiTest {
         composeRule.onNodeWithText("NAV · MAP").assertIsDisplayed()
         composeRule.onNodeWithText("OPEN MAP >").assertIsDisplayed()
         composeRule.onNodeWithText("WEATHER").assertIsDisplayed()
-        composeRule.onNodeWithText("ATMOS >").assertIsDisplayed()
         composeRule.onNodeWithText("NAV APPS").performScrollTo().assertIsDisplayed()
 
         currentState = currentState.copy(
@@ -188,9 +187,6 @@ class LauncherShellUiTest {
         composeRule.onNodeWithTag("map_zoom_in").assertDoesNotExist()
         composeRule.onNodeWithTag("map_zoom_out").assertDoesNotExist()
         composeRule.onNodeWithText("OPEN IN MAPS >").assertIsDisplayed()
-        composeRule.onNodeWithTag("wind_rose_hud").assertIsDisplayed()
-        composeRule.onNodeWithText("225° SW 14").assertIsDisplayed()
-        composeRule.onNodeWithText("G26 KM/H").assertIsDisplayed()
         composeRule.onNodeWithTag("wind_particle_overlay").assertIsDisplayed()
         composeRule.onNodeWithText("Pixel 9 Pro").assertDoesNotExist()
         composeRule.onNodeWithText("PIXEL 9 PRO").assertDoesNotExist()
@@ -201,16 +197,6 @@ class LauncherShellUiTest {
         currentState = currentState.copy(
             deviceStatus = currentState.deviceStatus.copy(batteryPercent = 92),
         )
-        composeRule.onNodeWithTag("nav_atmos_toggle").performClick()
-        composeRule.onNodeWithTag("nav_weather_drawer").assertIsDisplayed()
-        composeRule.onNodeWithText("ATMOSPHERIC TELEMETRY").assertIsDisplayed()
-        composeRule.onAllNodesWithText("CERES BASE")[0].assertIsDisplayed()
-        composeRule.onAllNodesWithText("CERES BASE")[1].assertIsDisplayed()
-        composeRule.onNodeWithText("5H STRIP").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithText("5D OUTLOOK").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithText("MANUAL STATION").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithTag("nav_atmos_toggle").performClick()
-        composeRule.onNodeWithTag("nav_weather_drawer").assertDoesNotExist()
 
         currentState = currentState.copy(activeToolOverlay = LauncherTool.CONTROLS)
         composeRule.onNodeWithText("CONTROLS").assertIsDisplayed()

@@ -198,55 +198,16 @@ fun NavScreen(
                 )
             }
 
-            // Floating atmospheric summary pill (top-left)
-            AtmosphericSummaryPill(
-                snapshot = uiState.weather,
-                useFahrenheit = uiState.settings.useFahrenheit,
-                drawerOpen = uiState.weatherDrawerOpen,
-                onClick = onToggleWeatherDrawer,
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .padding(8.dp),
-            )
-
-            // Tactical wind rose HUD (top-right)
-            WindRoseHud(
-                weather = uiState.weather,
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(8.dp),
-            )
-
-            // Collapsible atmospheric telemetry drawer (bottom overlay)
-            androidx.compose.animation.AnimatedVisibility(
-                visible = uiState.weatherDrawerOpen,
-                enter = slideInVertically { it } + fadeIn(),
-                exit = slideOutVertically { it } + fadeOut(),
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxSize(),
-            ) {
-                AtmosphericDrawer(
-                    uiState = uiState,
-                    focused = contentFocused,
-                    onRefresh = onRefreshWeather,
-                    onApplyManualCity = onApplyManualCity,
-                    onResetManualCity = onResetManualCity,
-                    onRequestLocationAccess = onRequestLocationAccess,
-                    onClose = onToggleWeatherDrawer,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            }
         }
 
-        if (!uiState.locationPermissionGranted && !uiState.weatherDrawerOpen) {
+        if (!uiState.locationPermissionGranted) {
             GrantAccessRow(
                 message = "LOCATION ACCESS FOR LIVE GPS LOCK",
                 onGrantClick = onRequestLocationAccess,
             )
         }
 
-        // Compact footer coordinates, drawer toggle, and external Maps launcher
+        // Compact footer coordinates and external Maps launcher
         ChamferCard(
             modifier = Modifier.fillMaxWidth(),
             focused = contentFocused,
@@ -274,22 +235,11 @@ fun NavScreen(
                         softWrap = true,
                     )
                 }
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    TerminalChip(
-                        label = "ATMOS",
-                        onClick = onToggleWeatherDrawer,
-                        active = uiState.weatherDrawerOpen,
-                        modifier = Modifier.testTag("nav_atmos_toggle"),
-                    )
-                    TerminalChip(
-                        label = "OPEN IN MAPS >",
-                        onClick = { onOpenInMaps(centerLat, centerLon) },
-                        active = true,
-                    )
-                }
+                TerminalChip(
+                    label = "OPEN IN MAPS >",
+                    onClick = { onOpenInMaps(centerLat, centerLon) },
+                    active = true,
+                )
             }
         }
     }

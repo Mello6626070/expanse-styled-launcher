@@ -412,18 +412,24 @@ fun CategoryWorkspaceScreen(
                         if (uiState.settings.useFahrenheit) "${(w.temperatureC * 9 / 5 + 32).toInt()}°F" else "${w.temperatureC.toInt()}°C"
                     } ?: "--"
                     val condText = weather?.conditionLabel?.uppercase() ?: "NO DATA"
+                    val windText = weather?.let { w -> "${w.windKmh.toInt()} KM/H" } ?: "--"
+                    val humidityText = weather?.let { w -> "${w.humidityPercent}%" } ?: "--"
                     val pressureText = weather?.pressureHpa?.let { "$it HPA" } ?: "-- HPA"
                     ChamferCard(
                         title = "WEATHER",
-                        headerTrailing = {
-                            TerminalChip(
-                                label = "ATMOS >",
-                                onClick = { onOpenTool(LauncherTool.WEATHER_DRAWER) },
-                            )
+                        headerTrailing = weather?.locationLabel?.takeIf { it.isNotBlank() }?.let { loc ->
+                            {
+                                BasicText(
+                                    text = loc.uppercase(),
+                                    style = typography.ticker.copy(color = palette.accent),
+                                )
+                            }
                         },
                     ) {
                         BracketReadoutRow("TEMP", tempText)
                         BracketReadoutRow("COND", condText)
+                        BracketReadoutRow("WIND", windText)
+                        BracketReadoutRow("HUMIDITY", humidityText)
                         BracketReadoutRow("PRESSURE", pressureText)
                     }
                 }
