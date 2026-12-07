@@ -366,12 +366,8 @@ fun CategoryWorkspaceScreen(
                 }
 
                 CategoryModule.NAV_PREVIEW -> {
-                    val weatherLabel = uiState.weather?.let { w ->
-                        val temp = if (uiState.settings.useFahrenheit) "${(w.temperatureC * 9 / 5 + 32).toInt()}F" else "${w.temperatureC.toInt()}C"
-                        "$temp ${w.conditionLabel.uppercase()}"
-                    } ?: "ATMOS READY"
                     ChamferCard(
-                        title = "NAV · ATMOS",
+                        title = "NAV · MAP",
                         headerTrailing = {
                             TerminalChip(
                                 label = "OPEN MAP >",
@@ -408,14 +404,27 @@ fun CategoryWorkspaceScreen(
                                     center = Offset(size.width * 0.5f, size.height * 0.5f),
                                 )
                             }
-                            BasicText(
-                                text = weatherLabel,
-                                style = typography.ticker.copy(color = palette.highlight),
-                                modifier = Modifier
-                                    .align(Alignment.BottomEnd)
-                                    .padding(6.dp),
-                            )
                         }
+                    }
+
+                    val weather = uiState.weather
+                    val tempText = weather?.let { w ->
+                        if (uiState.settings.useFahrenheit) "${(w.temperatureC * 9 / 5 + 32).toInt()}°F" else "${w.temperatureC.toInt()}°C"
+                    } ?: "--"
+                    val condText = weather?.conditionLabel?.uppercase() ?: "NO DATA"
+                    val pressureText = weather?.pressureHpa?.let { "$it HPA" } ?: "-- HPA"
+                    ChamferCard(
+                        title = "WEATHER",
+                        headerTrailing = {
+                            TerminalChip(
+                                label = "ATMOS >",
+                                onClick = { onOpenTool(LauncherTool.WEATHER_DRAWER) },
+                            )
+                        },
+                    ) {
+                        BracketReadoutRow("TEMP", tempText)
+                        BracketReadoutRow("COND", condText)
+                        BracketReadoutRow("PRESSURE", pressureText)
                     }
                 }
 

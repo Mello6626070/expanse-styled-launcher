@@ -175,9 +175,11 @@ class LauncherShellUiTest {
             activeCategoryId = DefaultCategories.NAV_ID,
             deviceStatus = currentState.deviceStatus.copy(batteryPercent = 18),
         )
-        composeRule.onNodeWithText("NAV · ATMOS").assertIsDisplayed()
+        composeRule.onNodeWithText("NAV · MAP").assertIsDisplayed()
         composeRule.onNodeWithText("OPEN MAP >").assertIsDisplayed()
-        composeRule.onNodeWithText("NAV APPS").assertIsDisplayed()
+        composeRule.onNodeWithText("WEATHER").assertIsDisplayed()
+        composeRule.onNodeWithText("ATMOS >").assertIsDisplayed()
+        composeRule.onNodeWithText("NAV APPS").performScrollTo().assertIsDisplayed()
 
         currentState = currentState.copy(
             activeToolOverlay = LauncherTool.NAV_MAP,
