@@ -160,11 +160,8 @@ fun LauncherShell(
                 }
 
                 ArcDock(
-                    leftAction = activeCategory.leftDockOverride ?: uiState.settings.leftDockAction,
-                    rightAction = activeCategory.rightDockOverride ?: uiState.settings.rightDockAction,
-                    onEvent = onEvent,
-                    onLeftDockClick = onLeftDockClick,
-                    onRightDockClick = onRightDockClick,
+                    sidebarsOpen = uiState.sidebarsOpen,
+                    onToggleSidebars = { onEvent(ThumbstickEvent.HoldToggleSidebars) },
                     isCharging = uiState.deviceStatus.isCharging,
                 )
             }

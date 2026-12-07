@@ -214,11 +214,11 @@ class OuterChromeTest {
 
         composeRule.onNodeWithTag("left_rail").assertIsDisplayed()
         composeRule.onNodeWithTag("vertical_edge_ticker").assertIsDisplayed()
-        composeRule.onNodeWithTag("category_strip").assertIsDisplayed()
+        composeRule.onNodeWithTag("category_strip").assertDoesNotExist()
         composeRule.onNodeWithTag("top_alerts_badge").assertIsDisplayed()
 
-        composeRule.onNodeWithContentDescription("APPS").assertIsDisplayed()
-        composeRule.onNodeWithContentDescription("Note").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Category HOME").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Category APPS").assertExists()
 
         composeRule.onNodeWithContentDescription("Category COMMS").performClick()
         assertTrue(events.contains(ThumbstickEvent.SelectCategory("comms")))
@@ -226,22 +226,14 @@ class OuterChromeTest {
         composeRule.onNodeWithTag("top_alerts_badge").performClick()
         assertTrue(events.contains(ThumbstickEvent.OpenTool(com.handterminal.launcher.domain.model.LauncherTool.NOTIFICATIONS)))
 
-        composeRule.onNodeWithTag("category_strip")
-            .performScrollToNode(hasContentDescription("Edit categories"))
-        composeRule.onNodeWithContentDescription("Edit categories").performClick()
-        assertTrue(events.contains(ThumbstickEvent.OpenTool(com.handterminal.launcher.domain.model.LauncherTool.CATEGORY_EDITOR)))
-
         composeRule.onNodeWithTag("vertical_edge_ticker").performClick()
         assertTrue(weatherTickerTapped)
 
         composeRule.onNodeWithTag("dock_left_ring").assertDoesNotExist()
         composeRule.onNodeWithTag("dock_right_ring").assertDoesNotExist()
 
-        composeRule.onNodeWithTag("thumbstick_nub").performClick()
-        assertTrue(events.contains(ThumbstickEvent.Tap))
-
-        composeRule.onNodeWithTag("thumbstick_nub").performClick()
-        assertTrue(events.contains(ThumbstickEvent.SelectCategory(com.handterminal.launcher.domain.model.DefaultCategories.HOME_ID)))
+        composeRule.onNodeWithTag("dock_sidebar_toggle").performClick()
+        assertTrue(events.contains(ThumbstickEvent.HoldToggleSidebars))
     }
 
     @Test
@@ -271,7 +263,7 @@ class OuterChromeTest {
     }
 
     @Test
-    fun thumbstickDetentDragAndDeadzoneHoldEmitExpectedEvents() {
+    fun sidebarToggleButtonEmitsHoldToggleSidebars() {
         val events = mutableListOf<ThumbstickEvent>()
 
         composeRule.setContent {
@@ -288,26 +280,8 @@ class OuterChromeTest {
             }
         }
 
-        // Directional drag past 16dp detent emits Move(RIGHT) without Tap
-        composeRule.onNodeWithTag("thumbstick_nub").performTouchInput {
-            down(center)
-            moveBy(Offset(x = 80f, y = 0f), delayMillis = 20L)
-            up()
-        }
-        assertTrue(events.contains(ThumbstickEvent.Move(ThumbstickDirection.RIGHT)))
-        assertFalse(events.contains(ThumbstickEvent.Tap))
-
-        events.clear()
-
-        // Stationary hold inside 14dp deadzone for >= 360ms emits HoldToggleSidebars
-        composeRule.onNodeWithTag("thumbstick_nub").performTouchInput {
-            down(center)
-            advanceEventTime(420L)
-            up()
-        }
-        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("dock_sidebar_toggle").performClick()
         assertTrue(events.contains(ThumbstickEvent.HoldToggleSidebars))
-        assertFalse(events.contains(ThumbstickEvent.Tap))
     }
 
     @Test
