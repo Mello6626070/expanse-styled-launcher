@@ -121,6 +121,7 @@ private fun dockActionLabel(action: DockAction): String = when (action) {
         com.handterminal.launcher.domain.model.LauncherTool.WEB_SEARCH -> "FIND"
         com.handterminal.launcher.domain.model.LauncherTool.STORAGE_VIEW -> "DISK"
         com.handterminal.launcher.domain.model.LauncherTool.WEATHER_DRAWER -> "ATMOS"
+        com.handterminal.launcher.domain.model.LauncherTool.NAV_MAP -> "MAP"
     }
     is DockAction.OpenCategory -> action.categoryId.uppercase()
 }

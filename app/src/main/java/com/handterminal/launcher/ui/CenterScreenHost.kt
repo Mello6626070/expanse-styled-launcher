@@ -308,6 +308,7 @@ fun CenterScreenHost(
         }
 
         LauncherTool.WEATHER_DRAWER,
+        LauncherTool.NAV_MAP,
         null,
         -> {
             if (CategoryModule.NAV_MAP in activeCategory.modules) {

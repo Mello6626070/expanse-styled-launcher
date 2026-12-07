@@ -28,6 +28,7 @@ enum class LauncherTool {
     WEB_SEARCH,
     STORAGE_VIEW,
     WEATHER_DRAWER,
+    NAV_MAP,
 }
 
 /** Composable HUD blocks rendered inside a category workspace. */
@@ -43,9 +44,11 @@ enum class CategoryModule {
     WEB_SEARCH_BOOKMARKS,
     STORAGE_SUMMARY,
     NAV_MAP,
+    NAV_PREVIEW,
     HARDWARE_CONTROLS,
     PINNED_APPS,
     CATEGORY_APPS,
+    ALL_APPS,
 }
 
 /** Item displayed as a circular ring on the dynamic per-category left sidebar. */

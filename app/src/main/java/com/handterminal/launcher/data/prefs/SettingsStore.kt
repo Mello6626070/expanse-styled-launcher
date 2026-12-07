@@ -246,7 +246,7 @@ class SettingsStore(
         return runCatching {
             val dtos = json.decodeFromString<List<StoredCategory>>(raw)
             val decoded = dtos.mapNotNull(::fromStoredCategory)
-            decoded.ifEmpty { defaults.categories }
+            if (decoded.isEmpty()) defaults.categories else DefaultCategories.migrateLegacyCategories(decoded)
         }.getOrDefault(defaults.categories)
     }
 

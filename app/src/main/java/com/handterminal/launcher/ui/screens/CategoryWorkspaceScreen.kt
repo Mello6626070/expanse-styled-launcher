@@ -348,6 +348,8 @@ fun CategoryWorkspaceScreen(
                 CategoryModule.PINNED_APPS,
                 CategoryModule.CATEGORY_APPS,
                 CategoryModule.NAV_MAP,
+                CategoryModule.NAV_PREVIEW,
+                CategoryModule.ALL_APPS,
                 -> Unit
             }
         }

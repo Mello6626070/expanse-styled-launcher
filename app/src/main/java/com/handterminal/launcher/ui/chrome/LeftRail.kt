@@ -271,6 +271,11 @@ private fun DrawScope.drawToolGlyph(tool: LauncherTool, color: Color) {
             drawLine(color, Offset(cx - r * 0.35f, cy + r * 0.25f), Offset(cx + r * 0.35f, cy + r * 0.25f), strokeWidth = stroke)
         }
 
+        LauncherTool.NAV_MAP -> {
+            drawCircle(color = color, radius = r * 0.85f, center = Offset(cx, cy), style = Stroke(width = stroke))
+            drawCircle(color = color, radius = 1.6.dp.toPx(), center = Offset(cx, cy))
+        }
+
         LauncherTool.WEB_SEARCH -> {
             drawCircle(color = color, radius = r * 0.62f, center = Offset(cx - r * 0.15f, cy - r * 0.15f), style = Stroke(width = stroke))
             drawLine(color, Offset(cx + r * 0.3f, cy + r * 0.3f), Offset(cx + r * 0.85f, cy + r * 0.85f), strokeWidth = stroke, cap = StrokeCap.Square)

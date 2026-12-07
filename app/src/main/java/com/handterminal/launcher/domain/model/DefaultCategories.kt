@@ -1,17 +1,29 @@
 package com.handterminal.launcher.domain.model
 
-/** Provides the 9 default category workspaces and default web bookmarks. */
+/** Provides the 10 default category workspaces and default web bookmarks. */
 object DefaultCategories {
 
     const val HOME_ID = "home"
     const val COMMS_ID = "comms"
+    const val WEB_ID = "web"
     const val SOCIAL_ID = "social"
     const val MEDIA_ID = "media"
-    const val WEB_ID = "web"
     const val FILES_ID = "files"
     const val NAV_ID = "nav"
-    const val SYSTEM_ID = "system"
     const val FINANCE_ID = "finance"
+    const val SYSTEM_ID = "system"
+    const val ALL_APPS_ID = "all_apps"
+
+    private val appCategoryIds = setOf(
+        COMMS_ID,
+        WEB_ID,
+        SOCIAL_ID,
+        MEDIA_ID,
+        FILES_ID,
+        NAV_ID,
+        FINANCE_ID,
+        SYSTEM_ID,
+    )
 
     fun defaults(): List<LauncherCategory> = listOf(
         LauncherCategory(
@@ -24,12 +36,7 @@ object DefaultCategories {
                 CategoryModule.PRIORITY_ALERTS,
                 CategoryModule.ACTIVE_MEDIA,
             ),
-            railItems = listOf(
-                RailItem.OpenTool(LauncherTool.ALL_APPS, "APPS"),
-                RailItem.OpenTool(LauncherTool.CONTROLS, "CTRL"),
-                RailItem.OpenTool(LauncherTool.SCRATCHPAD, "NOTE"),
-                RailItem.OpenTool(LauncherTool.SETTINGS, "SET"),
-            ),
+            railItems = emptyList(),
         ),
         LauncherCategory(
             id = COMMS_ID,
@@ -37,6 +44,17 @@ object DefaultCategories {
             iconKey = "comms",
             modules = listOf(
                 CategoryModule.CATEGORY_NOTIFICATIONS,
+                CategoryModule.CATEGORY_APPS,
+            ),
+            railItems = emptyList(),
+        ),
+        LauncherCategory(
+            id = WEB_ID,
+            label = "WEB",
+            iconKey = "web",
+            modules = listOf(
+                CategoryModule.WEB_SEARCH_BOOKMARKS,
+                CategoryModule.CATEGORY_APPS,
             ),
             railItems = emptyList(),
         ),
@@ -46,10 +64,10 @@ object DefaultCategories {
             iconKey = "social",
             modules = listOf(
                 CategoryModule.CATEGORY_NOTIFICATIONS,
+                CategoryModule.FOCUS_TIMER,
+                CategoryModule.CATEGORY_APPS,
             ),
-            railItems = listOf(
-                RailItem.OpenTool(LauncherTool.FOCUS_TIMER, "TIMER"),
-            ),
+            railItems = emptyList(),
         ),
         LauncherCategory(
             id = MEDIA_ID,
@@ -58,21 +76,9 @@ object DefaultCategories {
             modules = listOf(
                 CategoryModule.ACTIVE_MEDIA,
                 CategoryModule.MEDIA_VOLUME,
+                CategoryModule.CATEGORY_APPS,
             ),
-            railItems = listOf(
-                RailItem.OpenTool(LauncherTool.CONTROLS, "VOL"),
-            ),
-        ),
-        LauncherCategory(
-            id = WEB_ID,
-            label = "WEB",
-            iconKey = "web",
-            modules = listOf(
-                CategoryModule.WEB_SEARCH_BOOKMARKS,
-            ),
-            railItems = listOf(
-                RailItem.OpenTool(LauncherTool.WEB_SEARCH, "FIND"),
-            ),
+            railItems = emptyList(),
         ),
         LauncherCategory(
             id = FILES_ID,
@@ -80,35 +86,19 @@ object DefaultCategories {
             iconKey = "files",
             modules = listOf(
                 CategoryModule.STORAGE_SUMMARY,
+                CategoryModule.CATEGORY_APPS,
             ),
-            railItems = listOf(
-                RailItem.OpenTool(LauncherTool.STORAGE_VIEW, "DISK"),
-            ),
+            railItems = emptyList(),
         ),
         LauncherCategory(
             id = NAV_ID,
             label = "NAV",
             iconKey = "nav",
             modules = listOf(
-                CategoryModule.NAV_MAP,
+                CategoryModule.NAV_PREVIEW,
+                CategoryModule.CATEGORY_APPS,
             ),
-            railItems = listOf(
-                RailItem.OpenTool(LauncherTool.WEATHER_DRAWER, "ATMOS"),
-            ),
-        ),
-        LauncherCategory(
-            id = SYSTEM_ID,
-            label = "SYS",
-            iconKey = "system",
-            modules = listOf(
-                CategoryModule.HARDWARE_CONTROLS,
-            ),
-            railItems = listOf(
-                RailItem.OpenTool(LauncherTool.CONTROLS, "CTRL"),
-                RailItem.OpenTool(LauncherTool.ALL_APPS, "APPS"),
-                RailItem.OpenTool(LauncherTool.CATEGORY_EDITOR, "CATS"),
-                RailItem.OpenTool(LauncherTool.SETTINGS, "SET"),
-            ),
+            railItems = emptyList(),
         ),
         LauncherCategory(
             id = FINANCE_ID,
@@ -116,10 +106,49 @@ object DefaultCategories {
             iconKey = "finance",
             modules = listOf(
                 CategoryModule.PRIORITY_ALERTS,
+                CategoryModule.CATEGORY_APPS,
+            ),
+            railItems = emptyList(),
+        ),
+        LauncherCategory(
+            id = SYSTEM_ID,
+            label = "SYS",
+            iconKey = "system",
+            modules = listOf(
+                CategoryModule.HARDWARE_CONTROLS,
+                CategoryModule.CATEGORY_APPS,
+            ),
+            railItems = emptyList(),
+        ),
+        LauncherCategory(
+            id = ALL_APPS_ID,
+            label = "APPS",
+            iconKey = "all_apps",
+            modules = listOf(
+                CategoryModule.ALL_APPS,
             ),
             railItems = emptyList(),
         ),
     )
+
+    /** Upgrades persisted legacy category lists to include `CATEGORY_APPS` and `all_apps`. */
+    fun migrateLegacyCategories(saved: List<LauncherCategory>): List<LauncherCategory> {
+        val migrated = saved.map { cat ->
+            var modules = cat.modules
+            if (cat.id == NAV_ID && CategoryModule.NAV_MAP in modules && CategoryModule.NAV_PREVIEW !in modules) {
+                modules = modules.map { if (it == CategoryModule.NAV_MAP) CategoryModule.NAV_PREVIEW else it }
+            }
+            if (cat.id in appCategoryIds && CategoryModule.CATEGORY_APPS !in modules) {
+                modules = modules + CategoryModule.CATEGORY_APPS
+            }
+            if (modules == cat.modules) cat else cat.copy(modules = modules)
+        }
+        return if (migrated.any { it.id == ALL_APPS_ID }) {
+            migrated
+        } else {
+            migrated + defaults().first { it.id == ALL_APPS_ID }
+        }
+    }
 
     fun defaultBookmarks(): List<WebBookmark> = listOf(
         WebBookmark(id = "github", label = "GitHub", url = "https://github.com"),

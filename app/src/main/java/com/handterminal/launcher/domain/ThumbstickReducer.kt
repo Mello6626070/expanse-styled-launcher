@@ -281,6 +281,7 @@ object ThumbstickReducer {
             LauncherTool.WEB_SEARCH,
             LauncherTool.STORAGE_VIEW,
             LauncherTool.WEATHER_DRAWER,
+            LauncherTool.NAV_MAP,
             -> if (event == ThumbstickEvent.Move(ThumbstickDirection.LEFT)) {
                 returnToRail(state)
             } else {
