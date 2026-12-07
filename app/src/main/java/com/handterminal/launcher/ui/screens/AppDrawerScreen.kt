@@ -718,7 +718,10 @@ private fun AppActionSheet(
                             text = "CATEGORIES",
                             style = typography.sectionHeader,
                         )
-                        categories.filter { it.id != "home" }.chunked(3).forEach { rowCats ->
+                        categories.filter {
+                            it.id != com.handterminal.launcher.domain.model.DefaultCategories.HOME_ID &&
+                                it.id != com.handterminal.launcher.domain.model.DefaultCategories.ALL_APPS_ID
+                        }.chunked(3).forEach { rowCats ->
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(4.dp),

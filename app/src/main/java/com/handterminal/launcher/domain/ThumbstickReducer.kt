@@ -98,14 +98,11 @@ object ThumbstickReducer {
         tool: LauncherTool,
     ): Pair<LauncherUiState, List<ThumbstickEffect>> {
         if (tool == LauncherTool.WEATHER_DRAWER) {
-            val toggled = if (state.activeCategoryId == DefaultCategories.NAV_ID) {
-                !state.weatherDrawerOpen
-            } else {
-                true
-            }
+            val isNavMapOpen = state.activeToolOverlay == LauncherTool.NAV_MAP
+            val toggled = if (isNavMapOpen) !state.weatherDrawerOpen else true
             return state.copy(
                 activeCategoryId = DefaultCategories.NAV_ID,
-                activeToolOverlay = null,
+                activeToolOverlay = if (toggled) LauncherTool.NAV_MAP else null,
                 weatherDrawerOpen = toggled,
                 focusZone = FocusZone.CONTENT,
             ) to listOf(
@@ -157,7 +154,7 @@ object ThumbstickReducer {
     }
 
     private fun reduceBack(state: LauncherUiState): Pair<LauncherUiState, List<ThumbstickEffect>> {
-        if (state.activeCategoryId == DefaultCategories.NAV_ID && state.weatherDrawerOpen) {
+        if (state.weatherDrawerOpen && (state.activeToolOverlay == LauncherTool.NAV_MAP || state.activeCategoryId == DefaultCategories.NAV_ID)) {
             return state.copy(weatherDrawerOpen = false) to listOf(ThumbstickEffect.HapticDetent)
         }
         if (state.activeToolOverlay != null) {
@@ -223,6 +220,7 @@ object ThumbstickReducer {
             LauncherTool.ALL_APPS -> reduceDrawerContent(state, state.filteredApps, event)
             LauncherTool.NOTIFICATIONS -> reduceNotificationsContent(state, state.filteredNotifications, event)
             LauncherTool.CONTROLS -> reduceControlsContent(state, event)
+            LauncherTool.NAV_MAP -> reduceNavContent(state, event)
             LauncherTool.SETTINGS,
             LauncherTool.CATEGORY_EDITOR,
             LauncherTool.FOCUS_TIMER,
@@ -230,7 +228,6 @@ object ThumbstickReducer {
             LauncherTool.WEB_SEARCH,
             LauncherTool.STORAGE_VIEW,
             LauncherTool.WEATHER_DRAWER,
-            LauncherTool.NAV_MAP,
             -> if (event == ThumbstickEvent.Move(ThumbstickDirection.LEFT)) {
                 returnToRail(state)
             } else {
@@ -239,15 +236,21 @@ object ThumbstickReducer {
 
             null -> when (state.activeCategoryId) {
                 DefaultCategories.HOME_ID -> reduceHomeContent(state, event)
-                DefaultCategories.NAV_ID -> reduceNavContent(state, event)
-                DefaultCategories.SYSTEM_ID -> reduceControlsContent(state, event)
+                DefaultCategories.ALL_APPS_ID -> reduceDrawerContent(state, state.filteredApps, event)
                 else -> reduceDrawerContent(state, state.categoryApps, event)
             }
         }
     }
 
     private fun enterContent(state: LauncherUiState): Pair<LauncherUiState, List<ThumbstickEffect>> {
-        val appList = if (state.activeToolOverlay == LauncherTool.ALL_APPS) state.filteredApps else state.categoryApps
+        val appList = if (
+            state.activeToolOverlay == LauncherTool.ALL_APPS ||
+            state.activeCategoryId == DefaultCategories.ALL_APPS_ID
+        ) {
+            state.filteredApps
+        } else {
+            state.categoryApps
+        }
         val clampedDrawer = if (appList.isEmpty()) 0 else state.drawerFocusIdx.coerceIn(0, appList.lastIndex)
         val clampedNotif = if (state.filteredNotifications.isEmpty()) 0 else state.notificationFocusIdx.coerceIn(0, state.filteredNotifications.lastIndex)
         return state.copy(

@@ -158,6 +158,20 @@ class LauncherShellUiTest {
         composeRule.onNodeWithText("STORAGE").assertIsDisplayed()
 
         currentState = currentState.copy(
+            activeCategoryId = DefaultCategories.FILES_ID,
+            categoryApps = emptyList(),
+        )
+        composeRule.onNodeWithText("NO APPS ASSIGNED").assertIsDisplayed()
+
+        currentState = currentState.copy(
+            activeCategoryId = DefaultCategories.ALL_APPS_ID,
+            activeToolOverlay = null,
+        )
+        composeRule.onNodeWithText("APP DRAWER").assertIsDisplayed()
+        composeRule.onNodeWithTag("drawer_home_chip").assertDoesNotExist()
+        composeRule.onNodeWithTag("left_rail").assertIsDisplayed()
+
+        currentState = currentState.copy(
             activeCategoryId = DefaultCategories.NAV_ID,
             deviceStatus = currentState.deviceStatus.copy(batteryPercent = 18),
         )

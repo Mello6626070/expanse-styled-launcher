@@ -107,6 +107,32 @@ class ThumbstickReducerTest {
     }
 
     @Test
+    fun allAppsCategoryNavigatesFilteredAppsInContent() {
+        val apps = sampleApps(6)
+        val state = LauncherUiState(
+            activeCategoryId = DefaultCategories.ALL_APPS_ID,
+            activeToolOverlay = null,
+            focusZone = FocusZone.CONTENT,
+            drawerFocusIdx = 0,
+            apps = apps,
+            filteredApps = apps,
+        )
+        val (moved, _) = ThumbstickReducer.reduce(state, ThumbstickEvent.Move(ThumbstickDirection.RIGHT))
+        assertEquals(1, moved.drawerFocusIdx)
+
+        val (_, launchFx) = ThumbstickReducer.reduce(moved, ThumbstickEvent.Tap)
+        assertTrue(launchFx.contains(ThumbstickEffect.LaunchApp(apps[1])))
+    }
+
+    @Test
+    fun weatherDrawerToolOpensNavMapOverlay() {
+        val state = LauncherUiState(activeCategoryId = DefaultCategories.HOME_ID)
+        val (opened, _) = ThumbstickReducer.reduce(state, ThumbstickEvent.OpenTool(LauncherTool.WEATHER_DRAWER))
+        assertEquals(LauncherTool.NAV_MAP, opened.activeToolOverlay)
+        assertTrue(opened.weatherDrawerOpen)
+    }
+
+    @Test
     fun drawerNavigationMovesInFourColumnGridBoundedByFilteredApps() {
         val apps = sampleApps(10)
         var state = LauncherUiState(
@@ -330,6 +356,7 @@ class ThumbstickReducerTest {
                 RailItem.LaunchApp("com.maps", label = "Maps"),
             ),
             railFocusIdx = 1,
+            activeToolOverlay = LauncherTool.NAV_MAP,
             focusZone = FocusZone.CONTENT,
             sidebarsOpen = false,
             weatherDrawerOpen = false,

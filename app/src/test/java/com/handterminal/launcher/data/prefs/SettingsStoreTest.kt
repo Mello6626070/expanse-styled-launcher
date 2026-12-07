@@ -186,6 +186,28 @@ class SettingsStoreTest {
     }
 
     @Test
+    fun migratesPersistedLegacyNineCategoriesWithoutLosingOverrides() = runTest {
+        val legacyFile = tempFolder.newFile("legacy_nine_categories.preferences_pb")
+        val legacyDs = PreferenceDataStoreFactory.create(
+            scope = storeScope,
+            produceFile = { legacyFile },
+        )
+        legacyDs.edit { prefs ->
+            prefs[stringPreferencesKey("categories_json")] =
+                """[{"id":"comms","label":"COMMS","iconKey":"comms","modules":["CATEGORY_NOTIFICATIONS"]},{"id":"nav","label":"NAV","iconKey":"nav","modules":["NAV_MAP"]}]"""
+            prefs[androidx.datastore.preferences.core.stringSetPreferencesKey("hidden_packages")] = setOf("com.hidden.app")
+            prefs[stringPreferencesKey("app_category_overrides_json")] = """{"com.termux":["files","system"]}"""
+        }
+        val legacyStore = SettingsStore(legacyDs)
+        val loaded = legacyStore.settings.first()
+        assertTrue(loaded.categories.any { it.id == DefaultCategories.ALL_APPS_ID })
+        assertTrue(CategoryModule.CATEGORY_APPS in loaded.categories.first { it.id == DefaultCategories.COMMS_ID }.modules)
+        assertTrue(CategoryModule.NAV_PREVIEW in loaded.categories.first { it.id == DefaultCategories.NAV_ID }.modules)
+        assertEquals(setOf("com.hidden.app"), loaded.hiddenPackages)
+        assertEquals(setOf("files", "system"), loaded.appCategoryOverrides["com.termux"])
+    }
+
+    @Test
     fun updatesHiddenPackagesSet() = runTest {
         settingsStore.setHiddenPackages(setOf("com.one", "com.two"))
         assertEquals(setOf("com.one", "com.two"), settingsStore.settings.first().hiddenPackages)

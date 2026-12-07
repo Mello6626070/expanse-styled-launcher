@@ -2,6 +2,8 @@ package com.handterminal.launcher.ui.chrome
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -282,6 +284,28 @@ class OuterChromeTest {
 
         composeRule.onNodeWithTag("dock_sidebar_toggle").performClick()
         assertTrue(events.contains(ThumbstickEvent.HoldToggleSidebars))
+    }
+
+    @Test
+    fun topStatusBarKeepsLeftAndRightClustersClearOfCenterZone() {
+        composeRule.setContent {
+            TerminalTheme(batteryPercent = 84) {
+                Box(modifier = Modifier.width(360.dp)) {
+                    TopStatusBar(
+                        deviceStatus = DeviceStatus(batteryPercent = 84, networkSummary = "5G", signalBars = 4),
+                        clockText = "00:29",
+                        unreadCount = 3,
+                    )
+                }
+            }
+        }
+
+        val batteryBounds = composeRule.onNodeWithText("[84%]").fetchSemanticsNode().boundsInRoot
+        val clockBounds = composeRule.onNodeWithText("00:29").fetchSemanticsNode().boundsInRoot
+        val center = (batteryBounds.left + clockBounds.right) * 0.5f
+        assertTrue("Battery readout ($batteryBounds) should stay left of center ($center)", batteryBounds.right < center)
+        assertTrue("Clock readout ($clockBounds) should stay right of center ($center)", clockBounds.left > center)
+        assertTrue("Battery readout should stay anchored near left edge, was ${batteryBounds.left}", batteryBounds.left < 75f)
     }
 
     @Test

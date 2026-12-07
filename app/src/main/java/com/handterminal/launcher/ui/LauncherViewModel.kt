@@ -184,7 +184,14 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             apps = cfg.apps,
             notifications = sys.notifications,
         )
-        val drawerPool = if (nav.activeToolOverlay == LauncherTool.ALL_APPS) filtered else workspace.categoryApps
+        val drawerPool = if (
+            nav.activeToolOverlay == LauncherTool.ALL_APPS ||
+            workspace.activeCategory.id == DefaultCategories.ALL_APPS_ID
+        ) {
+            filtered
+        } else {
+            workspace.categoryApps
+        }
         val clampedDrawerIdx = if (drawerPool.isEmpty()) {
             0
         } else {
@@ -458,12 +465,12 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     fun onToggleWeatherTicker() {
         val current = uiState.value
-        if (current.activeCategoryId == DefaultCategories.NAV_ID && current.weatherDrawerOpen) {
-            navState.update { it.copy(weatherDrawerOpen = false) }
+        if (current.activeToolOverlay == LauncherTool.NAV_MAP && current.weatherDrawerOpen) {
+            navState.update { it.copy(weatherDrawerOpen = false, activeToolOverlay = null) }
             dispatch(ThumbstickEvent.SelectCategory(DefaultCategories.HOME_ID))
         } else {
             navState.update { it.copy(weatherDrawerOpen = true) }
-            dispatch(ThumbstickEvent.SelectCategory(DefaultCategories.NAV_ID))
+            dispatch(ThumbstickEvent.OpenTool(LauncherTool.WEATHER_DRAWER))
         }
     }
 
