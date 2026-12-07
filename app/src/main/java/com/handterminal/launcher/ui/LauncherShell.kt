@@ -28,7 +28,6 @@ import com.handterminal.launcher.domain.model.LauncherTool
 import com.handterminal.launcher.domain.model.LauncherUiState
 import com.handterminal.launcher.domain.model.ThumbstickEvent
 import com.handterminal.launcher.ui.chrome.ArcDock
-import com.handterminal.launcher.ui.chrome.CategoryStrip
 import com.handterminal.launcher.ui.chrome.ChamferFrameOverlay
 import com.handterminal.launcher.ui.chrome.LeftRail
 import com.handterminal.launcher.ui.chrome.TopStatusBar
@@ -116,18 +115,13 @@ fun LauncherShell(
                         .fillMaxWidth(),
                 ) {
                     LeftRail(
-                        railItems = uiState.resolvedRailItems,
-                        railFocusIdx = uiState.railFocusIdx,
-                        activeToolOverlay = uiState.activeToolOverlay,
+                        categories = uiState.settings.categories,
+                        activeCategoryId = activeCategory.id,
                         focusZone = uiState.focusZone,
-                        unreadCount = uiState.notifications.size,
                         sidebarsOpen = uiState.sidebarsOpen,
-                        onActivateRailItem = { item ->
-                            onEvent(ThumbstickEvent.ActivateRailItem(item))
+                        onSelectCategory = { categoryId ->
+                            onEvent(ThumbstickEvent.SelectCategory(categoryId))
                         },
-                        apps = uiState.apps,
-                        getCachedIcon = getCachedIcon,
-                        loadIcon = loadIcon,
                     )
 
                     Box(
@@ -164,19 +158,6 @@ fun LauncherShell(
                         onToggleWeather = onToggleWeatherTicker,
                     )
                 }
-
-                CategoryStrip(
-                    categories = uiState.settings.categories,
-                    activeCategoryId = activeCategory.id,
-                    focusZone = uiState.focusZone,
-                    sidebarsOpen = uiState.sidebarsOpen,
-                    onSelectCategory = { categoryId ->
-                        onEvent(ThumbstickEvent.SelectCategory(categoryId))
-                    },
-                    onEditCategories = {
-                        onEvent(ThumbstickEvent.OpenTool(LauncherTool.CATEGORY_EDITOR))
-                    },
-                )
 
                 ArcDock(
                     leftAction = activeCategory.leftDockOverride ?: uiState.settings.leftDockAction,

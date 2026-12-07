@@ -12,7 +12,6 @@ enum class ScreenView {
 /** Active input target for the 5-way thumbstick. */
 enum class FocusZone {
     RAIL,
-    CATEGORY_STRIP,
     CONTENT,
 }
 

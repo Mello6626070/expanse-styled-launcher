@@ -181,7 +181,6 @@ object ThumbstickReducer {
         event: ThumbstickEvent,
     ): Pair<LauncherUiState, List<ThumbstickEffect>> = when (state.focusZone) {
         FocusZone.RAIL -> reduceRail(state, event)
-        FocusZone.CATEGORY_STRIP -> reduceRail(state, event)
         FocusZone.CONTENT -> reduceContent(state, event)
     }
 
