@@ -11,41 +11,27 @@ import com.handterminal.launcher.domain.model.RailItem
  */
 object AppCategoryClassifier {
 
-    private const val SYS_CATEGORY_AUDIO = 0
-    private const val SYS_CATEGORY_VIDEO = 1
-    private const val SYS_CATEGORY_IMAGE = 2
-    private const val SYS_CATEGORY_SOCIAL = 3
-    private const val SYS_CATEGORY_NEWS = 4
-    private const val SYS_CATEGORY_MAPS = 5
-    private const val SYS_CATEGORY_MAPS_ALT = 6
-    private const val SYS_CATEGORY_PRODUCTIVITY = 7
+    private const val SYS_CATEGORY_GAME = 0
+    private const val SYS_CATEGORY_AUDIO = 1
+    private const val SYS_CATEGORY_VIDEO = 2
+    private const val SYS_CATEGORY_IMAGE = 3
+    private const val SYS_CATEGORY_SOCIAL = 4
+    private const val SYS_CATEGORY_NEWS = 5
 
     private val commsKeywords = listOf(
         "dialer", "phone", "contacts", "mms", "messaging", "messages", "sms",
         "whatsapp", "telegram", "discord", "signal", "slack", "teams", "gmail", "mail", "outlook",
     )
-    private val socialKeywords = listOf(
+    private val netKeywords = listOf(
         "reddit", "instagram", "twitter", "x.com", "tiktok", "musically", "facebook",
         "threads", "bluesky", "bsky", "snapchat", "mastodon", "linkedin",
+        "chrome", "firefox", "fennec", "brave", "opera", "edge", "browser", "duckduckgo",
+        "vivaldi", "kiwi", "tor", "webview",
     )
     private val mediaKeywords = listOf(
         "youtube", "spotify", "music", "vlc", "mxtech", "podcast", "plex", "twitch",
         "soundcloud", "audible", "jellyfin", "netflix", "tidal",
-    )
-    private val webKeywords = listOf(
-        "chrome", "firefox", "fennec", "brave", "opera", "edge", "browser", "duckduckgo",
-        "vivaldi", "kiwi", "tor", "webview",
-    )
-    private val filesKeywords = listOf(
-        "files", "documentsui", "drive", "dropbox", "onedrive", "syncthing", "nextcloud",
-        "solidexplorer", "mixplorer", "zarchiver", "rar", "pdf", "acrobat",
-    )
-    private val navKeywords = listOf(
-        "maps", "waze", "osmand", "transit", "moovit", "uber", "lyft", "grab", "weather",
-    )
-    private val financeKeywords = listOf(
-        "wallet", "pay", "bank", "chase", "paypal", "venmo", "revolut", "wise", "cash",
-        "calendar", "health", "fit", "strava", "garmin",
+        "game", "games", "minecraft", "roblox", "steam", "genshin", "chess", "puzzle",
     )
     private val systemKeywords = listOf(
         "settings", "termux", "calculator", "clock", "deskclock", "camera", "gallery",
@@ -63,25 +49,17 @@ object AppCategoryClassifier {
         val matched = linkedSetOf<String>()
 
         if (matchesAny(pkg, label, commsKeywords)) matched += DefaultCategories.COMMS_ID
-        if (matchesAny(pkg, label, socialKeywords)) matched += DefaultCategories.SOCIAL_ID
+        if (matchesAny(pkg, label, netKeywords)) matched += DefaultCategories.NET_ID
         if (matchesAny(pkg, label, mediaKeywords)) matched += DefaultCategories.MEDIA_ID
-        if (matchesAny(pkg, label, webKeywords)) matched += DefaultCategories.WEB_ID
-        if (matchesAny(pkg, label, filesKeywords)) matched += DefaultCategories.FILES_ID
-        if (matchesAny(pkg, label, navKeywords)) matched += DefaultCategories.NAV_ID
-        if (matchesAny(pkg, label, financeKeywords)) matched += DefaultCategories.FINANCE_ID
         if (matchesAny(pkg, label, systemKeywords)) matched += DefaultCategories.SYSTEM_ID
 
         when (app.systemCategory) {
-            SYS_CATEGORY_AUDIO, SYS_CATEGORY_VIDEO, SYS_CATEGORY_IMAGE ->
+            SYS_CATEGORY_GAME, SYS_CATEGORY_AUDIO, SYS_CATEGORY_VIDEO, SYS_CATEGORY_IMAGE ->
                 matched += DefaultCategories.MEDIA_ID
             SYS_CATEGORY_SOCIAL -> if (DefaultCategories.COMMS_ID !in matched) {
-                matched += DefaultCategories.SOCIAL_ID
+                matched += DefaultCategories.NET_ID
             }
-            SYS_CATEGORY_NEWS -> matched += DefaultCategories.WEB_ID
-            SYS_CATEGORY_MAPS, SYS_CATEGORY_MAPS_ALT -> matched += DefaultCategories.NAV_ID
-            SYS_CATEGORY_PRODUCTIVITY -> if (matched.isEmpty()) {
-                matched += DefaultCategories.FILES_ID
-            }
+            SYS_CATEGORY_NEWS -> matched += DefaultCategories.NET_ID
         }
 
         if (matched.isEmpty() && app.isSystemApp) {

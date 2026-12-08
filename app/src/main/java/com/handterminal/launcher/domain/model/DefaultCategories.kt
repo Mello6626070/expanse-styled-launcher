@@ -10,12 +10,10 @@ object DefaultCategories {
     const val SYSTEM_ID = "system"
     const val ALL_APPS_ID = "all_apps"
 
-    /** Legacy category IDs retained until classifier migration completes. */
+    /** Legacy category IDs retained for backwards-compatible navigation/migration. */
     const val NAV_ID = "nav"
     const val WEB_ID = "web"
-    const val SOCIAL_ID = "social"
     const val FILES_ID = "files"
-    const val FINANCE_ID = "finance"
 
     private val appCategoryIds = setOf(
         COMMS_ID,
