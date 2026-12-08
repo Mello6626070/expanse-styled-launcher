@@ -145,20 +145,29 @@ class LauncherShellUiTest {
         // Switch through categories and tool overlays, verifying no top-bar model label or banned sci-fi copy
         val bannedTerms = listOf("HOLOGRAM", "QUANTUM", "EPSTEIN", "NEURAL LINK", "LAUNCHING...")
 
+        composeRule.onNodeWithContentDescription("Category HOME").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Category COMMS").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Category NET").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Category MEDIA").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Category SYS").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Category APPS").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Category FILES").assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("Category NAV").assertDoesNotExist()
+
         currentState = currentState.copy(
             activeCategoryId = DefaultCategories.MEDIA_ID,
         )
         composeRule.onNodeWithText("ACTIVE MEDIA").assertIsDisplayed()
         composeRule.onNodeWithText("MEDIA APPS").assertIsDisplayed()
 
-        currentState = currentState.copy(activeCategoryId = DefaultCategories.WEB_ID)
+        currentState = currentState.copy(activeCategoryId = DefaultCategories.NET_ID)
         composeRule.onNodeWithText("WEB SEARCH & LINKS").assertIsDisplayed()
 
-        currentState = currentState.copy(activeCategoryId = DefaultCategories.FILES_ID)
-        composeRule.onNodeWithText("STORAGE").assertIsDisplayed()
+        currentState = currentState.copy(activeCategoryId = DefaultCategories.SYSTEM_ID)
+        composeRule.onNodeWithText("HARDWARE CONTROLS").assertIsDisplayed()
 
         currentState = currentState.copy(
-            activeCategoryId = DefaultCategories.FILES_ID,
+            activeCategoryId = DefaultCategories.SYSTEM_ID,
             categoryApps = emptyList(),
         )
         composeRule.onNodeWithText("NO APPS ASSIGNED").assertIsDisplayed()
@@ -172,15 +181,7 @@ class LauncherShellUiTest {
         composeRule.onNodeWithTag("left_rail").assertIsDisplayed()
 
         currentState = currentState.copy(
-            activeCategoryId = DefaultCategories.NAV_ID,
             deviceStatus = currentState.deviceStatus.copy(batteryPercent = 18),
-        )
-        composeRule.onNodeWithText("NAV · MAP").assertIsDisplayed()
-        composeRule.onNodeWithText("OPEN IN MAPS >").assertIsDisplayed()
-        composeRule.onNodeWithText("WEATHER").assertIsDisplayed()
-        composeRule.onNodeWithText("NAV APPS").performScrollTo().assertIsDisplayed()
-
-        currentState = currentState.copy(
             activeToolOverlay = LauncherTool.NAV_MAP,
         )
         composeRule.onAllNodesWithText("NAV")[0].assertIsDisplayed()
@@ -208,6 +209,8 @@ class LauncherShellUiTest {
 
         currentState = currentState.copy(activeToolOverlay = LauncherTool.CATEGORY_EDITOR)
         composeRule.onNodeWithTag("category_editor_screen").assertIsDisplayed()
+        composeRule.onAllNodesWithText("EDIT")[0].performClick()
+        composeRule.onNodeWithText("ICON").performScrollTo().assertIsDisplayed()
 
         currentState = currentState.copy(
             activeToolOverlay = LauncherTool.ALL_APPS,

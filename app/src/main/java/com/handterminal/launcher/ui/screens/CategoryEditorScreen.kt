@@ -29,6 +29,7 @@ import com.handterminal.launcher.domain.model.CategoryModule
 import com.handterminal.launcher.domain.model.DefaultCategories
 import com.handterminal.launcher.domain.model.LauncherCategory
 import com.handterminal.launcher.domain.model.RailItem
+import com.handterminal.launcher.ui.chrome.CategoryIconKeys
 import com.handterminal.launcher.ui.chrome.ChamferCard
 import com.handterminal.launcher.ui.chrome.TerminalChip
 import com.handterminal.launcher.ui.theme.TerminalTheme
@@ -162,6 +163,30 @@ fun CategoryEditorScreen(
                                     )
                                 },
                             )
+                        }
+
+                        BasicText("ICON", style = typography.sectionHeader)
+                        CategoryIconKeys.chunked(3).forEach { rowIcons ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                rowIcons.forEach { (key, label) ->
+                                    TerminalChip(
+                                        label = label,
+                                        active = cat.iconKey == key,
+                                        onClick = {
+                                            onSaveCategories(
+                                                categories.map { if (it.id == cat.id) it.copy(iconKey = key) else it },
+                                            )
+                                        },
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                }
+                                repeat(3 - rowIcons.size) {
+                                    Spacer(modifier = Modifier.weight(1f))
+                                }
+                            }
                         }
 
                         BasicText("MODULES", style = typography.sectionHeader)
