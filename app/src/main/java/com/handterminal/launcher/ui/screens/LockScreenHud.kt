@@ -3,7 +3,6 @@ package com.handterminal.launcher.ui.screens
 import android.view.HapticFeedbackConstants
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateIntOffsetAsState
@@ -13,9 +12,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,7 +26,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
@@ -52,16 +48,11 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -76,12 +67,12 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
-private const val UNLOCK_HOLD_DURATION_MS = 500
+private const val UNLOCK_SWIPE_THRESHOLD_DP = 72
 private const val OLED_DRIFT_INTERVAL_MS = 60_000L
 
 /**
  * Shared Expanse-styled lockscreen and screensaver HUD displaying minimal redacted telemetry
- * and a centered bottom hold-to-unlock thumbstick ring.
+ * and a fingerprint-friendly swipe-up unlock gesture with an ArcDock-matched bottom footer.
  */
 @Composable
 fun LockScreenHud(
@@ -131,11 +122,54 @@ fun LockScreenHud(
 
     TerminalTheme(batteryPercent = deviceStatus.batteryPercent) {
         val palette = TerminalTheme.palette
+        val view = LocalView.current
+        val scope = rememberCoroutineScope()
+        val dragOffsetPx = remember { Animatable(0f) }
+        val swipeThresholdPx = with(density) { UNLOCK_SWIPE_THRESHOLD_DP.dp.toPx() }
+        val maxDragPx = with(density) { 160.dp.toPx() }
+
+        LaunchedEffect(unlockResetNonce) {
+            if (unlockResetNonce > 0) {
+                dragOffsetPx.snapTo(0f)
+            }
+        }
 
         Box(
             modifier = modifier
                 .fillMaxSize()
-                .background(palette.baseSurface.copy(alpha = clampedScrim)),
+                .testTag("lock_screen_hud")
+                .background(palette.baseSurface.copy(alpha = clampedScrim))
+                .pointerInput(onUnlock, swipeThresholdPx, maxDragPx) {
+                    var triggered = false
+                    detectVerticalDragGestures(
+                        onDragStart = { triggered = false },
+                        onVerticalDrag = { _, dragAmount ->
+                            val nextOffset = (dragOffsetPx.value + dragAmount).coerceIn(-maxDragPx, 0f)
+                            scope.launch { dragOffsetPx.snapTo(nextOffset) }
+                            if (!triggered && -nextOffset >= swipeThresholdPx) {
+                                triggered = true
+                                view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
+                                onUnlock()
+                            }
+                        },
+                        onDragEnd = {
+                            scope.launch {
+                                dragOffsetPx.animateTo(
+                                    targetValue = 0f,
+                                    animationSpec = tween(durationMillis = 180),
+                                )
+                            }
+                        },
+                        onDragCancel = {
+                            scope.launch {
+                                dragOffsetPx.animateTo(
+                                    targetValue = 0f,
+                                    animationSpec = tween(durationMillis = 180),
+                                )
+                            }
+                        },
+                    )
+                },
         ) {
             ChamferFrameOverlay(
                 notchContourEnabled = notchContourEnabled,
@@ -147,6 +181,7 @@ fun LockScreenHud(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
+                    .offset { IntOffset(0, (dragOffsetPx.value * 0.35f).roundToInt()) }
                     .padding(top = 12.dp),
                 verticalArrangement = Arrangement.SpaceBetween,
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -172,8 +207,6 @@ fun LockScreenHud(
                 LockScreenArcDock(
                     isCharging = deviceStatus.isCharging,
                     isDreamMode = isDreamMode,
-                    unlockResetNonce = unlockResetNonce,
-                    onUnlock = onUnlock,
                 )
             }
         }
@@ -401,8 +434,6 @@ private fun LockScreenTelemetryStack(
 private fun LockScreenArcDock(
     isCharging: Boolean,
     isDreamMode: Boolean,
-    unlockResetNonce: Int,
-    onUnlock: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val palette = TerminalTheme.palette
@@ -525,126 +556,19 @@ private fun LockScreenArcDock(
             },
         contentAlignment = Alignment.TopCenter,
     ) {
-        Column(
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = 12.dp, bottom = 52.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
+                .padding(top = 22.dp, bottom = 64.dp)
+                .height(84.dp),
+            contentAlignment = Alignment.Center,
         ) {
             BasicText(
-                text = if (isDreamMode) "HOLD TO WAKE" else "HOLD TO UNLOCK",
+                text = if (isDreamMode) "SWIPE UP TO WAKE" else "SWIPE UP TO UNLOCK",
                 style = typography.ticker.copy(
                     color = palette.secondaryText,
                     letterSpacing = 1.6.sp,
                 ),
-            )
-            Spacer(modifier = Modifier.height(10.dp))
-            LockHoldButton(
-                unlockResetNonce = unlockResetNonce,
-                onUnlock = onUnlock,
-            )
-        }
-    }
-}
-
-@Composable
-private fun LockHoldButton(
-    unlockResetNonce: Int,
-    onUnlock: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val palette = TerminalTheme.palette
-    val haptic = LocalHapticFeedback.current
-    val view = LocalView.current
-    val scope = rememberCoroutineScope()
-    val holdProgress = remember { Animatable(0f) }
-
-    LaunchedEffect(unlockResetNonce) {
-        if (unlockResetNonce > 0) {
-            holdProgress.snapTo(0f)
-        }
-    }
-
-    Box(
-        modifier = modifier
-            .size(68.dp)
-            .clip(CircleShape)
-            .testTag("lock_unlock_button")
-            .semantics {
-                contentDescription = "Hold to unlock"
-                role = Role.Button
-            }
-            .pointerInput(onUnlock) {
-                awaitEachGesture {
-                    awaitFirstDown(requireUnconsumed = false)
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    var completed = false
-                    val holdJob = scope.launch {
-                        holdProgress.snapTo(0f)
-                        holdProgress.animateTo(
-                            targetValue = 1f,
-                            animationSpec = tween(
-                                durationMillis = UNLOCK_HOLD_DURATION_MS,
-                                easing = LinearEasing,
-                            ),
-                        )
-                        completed = true
-                        view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
-                        onUnlock()
-                    }
-                    waitForUpOrCancellation(pass = PointerEventPass.Main)
-                    if (!completed) {
-                        holdJob.cancel()
-                        scope.launch {
-                            holdProgress.animateTo(
-                                targetValue = 0f,
-                                animationSpec = tween(durationMillis = 180),
-                            )
-                        }
-                    }
-                }
-            },
-        contentAlignment = Alignment.Center,
-    ) {
-        Canvas(modifier = Modifier.size(68.dp)) {
-            val progress = holdProgress.value.coerceIn(0f, 1f)
-            val outerStroke = 1.5.dp.toPx()
-            val progressStroke = 3.dp.toPx()
-            val ringRadius = (size.minDimension * 0.5f) - progressStroke
-
-            drawCircle(
-                color = palette.cardFill,
-                radius = ringRadius,
-            )
-            drawCircle(
-                color = if (progress > 0f) palette.accent else palette.inactiveRing,
-                radius = ringRadius,
-                style = Stroke(width = outerStroke),
-            )
-
-            if (progress > 0f) {
-                drawArc(
-                    color = palette.highlight,
-                    startAngle = -90f,
-                    sweepAngle = 360f * progress,
-                    useCenter = false,
-                    topLeft = Offset(
-                        (size.width - ringRadius * 2f) * 0.5f,
-                        (size.height - ringRadius * 2f) * 0.5f,
-                    ),
-                    size = Size(ringRadius * 2f, ringRadius * 2f),
-                    style = Stroke(width = progressStroke, cap = StrokeCap.Square),
-                )
-            }
-
-            drawCircle(
-                color = palette.hairlineBorder,
-                radius = 10.dp.toPx(),
-                style = Stroke(width = 1.2.dp.toPx()),
-            )
-            drawCircle(
-                color = if (progress > 0f) palette.highlight else palette.accent,
-                radius = 3.5.dp.toPx(),
             )
         }
     }

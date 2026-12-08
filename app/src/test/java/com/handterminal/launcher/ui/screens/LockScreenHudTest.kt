@@ -1,12 +1,16 @@
 package com.handterminal.launcher.ui.screens
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.down
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performTouchInput
-import androidx.compose.ui.test.up
+import androidx.compose.ui.test.swipeDown
+import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.unit.dp
 import com.handterminal.launcher.domain.model.DeviceStatus
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -49,7 +53,8 @@ class LockScreenHudTest {
         composeRule.onNodeWithText("[WIFI · 4/4]").assertIsDisplayed()
         composeRule.onNodeWithText("[07:00]").assertIsDisplayed()
         composeRule.onNodeWithText("[3 PENDING]").assertIsDisplayed()
-        composeRule.onNodeWithText("HOLD TO UNLOCK").assertIsDisplayed()
+        composeRule.onNodeWithText("SWIPE UP TO UNLOCK").assertIsDisplayed()
+        composeRule.onNodeWithTag("lock_unlock_button").assertDoesNotExist()
     }
 
     @Test
@@ -77,12 +82,11 @@ class LockScreenHudTest {
         composeRule.onNodeWithText("[OFFLINE]").assertIsDisplayed()
         composeRule.onNodeWithText("[NONE]").assertIsDisplayed()
         composeRule.onNodeWithText("[CLEAR]").assertIsDisplayed()
-        composeRule.onNodeWithText("HOLD TO WAKE").assertIsDisplayed()
+        composeRule.onNodeWithText("SWIPE UP TO WAKE").assertIsDisplayed()
     }
 
     @Test
-    fun holdToUnlockRequiresFullDuration() {
-        composeRule.mainClock.autoAdvance = false
+    fun swipeUpToUnlockRequiresThreshold() {
         var unlockCount = 0
         composeRule.setContent {
             LockScreenHud(
@@ -94,24 +98,76 @@ class LockScreenHudTest {
                 onUnlock = { unlockCount++ },
             )
         }
-        composeRule.mainClock.advanceTimeByFrame()
 
-        val button = composeRule.onNodeWithTag("lock_unlock_button")
+        val hud = composeRule.onNodeWithTag("lock_screen_hud")
 
-        // Early release at 200ms should not unlock.
-        button.performTouchInput { down(center) }
-        composeRule.mainClock.advanceTimeBy(200L)
-        button.performTouchInput { up() }
-        composeRule.mainClock.advanceTimeBy(250L)
+        // Short upward swipe (< 72.dp) should not unlock.
+        hud.performTouchInput {
+            swipeUp(
+                startY = centerY,
+                endY = centerY - 40.dp.toPx(),
+                durationMillis = 150,
+            )
+        }
         assertEquals(0, unlockCount)
 
-        // Holding >= 500ms should trigger onUnlock once.
-        button.performTouchInput { down(center) }
-        composeRule.mainClock.advanceTimeBy(600L)
+        // Downward swipe should not unlock.
+        hud.performTouchInput {
+            swipeDown(
+                startY = centerY,
+                endY = centerY + 100.dp.toPx(),
+                durationMillis = 150,
+            )
+        }
+        assertEquals(0, unlockCount)
+
+        // Full upward swipe (>= 72.dp) should trigger onUnlock once.
+        hud.performTouchInput {
+            swipeUp(
+                startY = centerY,
+                endY = centerY - 120.dp.toPx(),
+                durationMillis = 150,
+            )
+        }
+        assertEquals(1, unlockCount)
+    }
+
+    @Test
+    fun unlockResetNonceAllowsRetryAfterCancel() {
+        var unlockCount = 0
+        var resetNonce by mutableIntStateOf(0)
+        composeRule.setContent {
+            LockScreenHud(
+                deviceStatus = DeviceStatus(batteryPercent = 80),
+                clockText = "12:00",
+                dateText = "TUE 01 DEC 2026",
+                unreadCount = 0,
+                isDreamMode = false,
+                unlockResetNonce = resetNonce,
+                onUnlock = { unlockCount++ },
+            )
+        }
+
+        val hud = composeRule.onNodeWithTag("lock_screen_hud")
+        hud.performTouchInput {
+            swipeUp(
+                startY = centerY,
+                endY = centerY - 120.dp.toPx(),
+                durationMillis = 150,
+            )
+        }
         assertEquals(1, unlockCount)
 
-        button.performTouchInput { up() }
-        composeRule.mainClock.advanceTimeByFrame()
-        assertEquals(1, unlockCount)
+        resetNonce++
+        composeRule.waitForIdle()
+
+        hud.performTouchInput {
+            swipeUp(
+                startY = centerY,
+                endY = centerY - 120.dp.toPx(),
+                durationMillis = 150,
+            )
+        }
+        assertEquals(2, unlockCount)
     }
 }
