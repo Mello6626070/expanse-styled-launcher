@@ -6,6 +6,7 @@ import com.handterminal.launcher.domain.model.DefaultCategories
 import com.handterminal.launcher.domain.model.FocusTimerState
 import com.handterminal.launcher.domain.model.LauncherCategory
 import com.handterminal.launcher.domain.model.LauncherSettings
+import com.handterminal.launcher.domain.model.LauncherTool
 import com.handterminal.launcher.domain.model.NotificationItem
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -93,5 +94,12 @@ class LauncherViewModelCategoryTest {
         timer = CategoryWorkspaceResolver.resetTimer(timer)
         assertEquals(2, timer.remainingSeconds)
         assertFalse(timer.isRunning)
+    }
+
+    @Test
+    fun isNavMapActiveReturnsTrueForNavOverlayWithoutNavCategory() {
+        assertTrue(LauncherViewModel.isNavMapActive(DefaultCategories.HOME_ID, LauncherTool.NAV_MAP))
+        assertTrue(LauncherViewModel.isNavMapActive(DefaultCategories.NAV_ID, null))
+        assertFalse(LauncherViewModel.isNavMapActive(DefaultCategories.HOME_ID, null))
     }
 }

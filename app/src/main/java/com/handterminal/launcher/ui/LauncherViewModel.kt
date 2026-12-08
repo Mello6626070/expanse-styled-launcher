@@ -289,7 +289,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             combine(
                 _isForeground,
-                navState.map { it.activeCategoryId == DefaultCategories.NAV_ID }.distinctUntilChanged(),
+                navState.map { isNavMapActive(it.activeCategoryId, it.activeToolOverlay) }.distinctUntilChanged(),
                 locationGranted,
             ) { foreground, onNav, hasPermission ->
                 foreground && onNav && hasPermission
@@ -367,7 +367,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             )
         }
         effects.forEach(::handleEffect)
-        if (nextState.activeCategoryId == DefaultCategories.NAV_ID) {
+        if (isNavMapActive(nextState.activeCategoryId, nextState.activeToolOverlay)) {
             if (_locationFix.value == null) {
                 onRecenterMap()
             }
@@ -888,4 +888,11 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         val locOk: Boolean,
         val a11yOk: Boolean,
     )
+
+    companion object {
+        internal fun isNavMapActive(
+            activeCategoryId: String,
+            activeToolOverlay: LauncherTool?,
+        ): Boolean = activeCategoryId == DefaultCategories.NAV_ID || activeToolOverlay == LauncherTool.NAV_MAP
+    }
 }
