@@ -138,8 +138,8 @@ class SettingsStoreTest {
         }
         val legacyStore = SettingsStore(legacyDataStore)
         val settings = legacyStore.settings.first()
-        assertEquals(DockAction.OpenCategory(DefaultCategories.NAV_ID), settings.leftDockAction)
-        assertEquals(DockAction.OpenCategory(DefaultCategories.NAV_ID), settings.rightDockAction)
+        assertEquals(DockAction.OpenTool(LauncherTool.NAV_MAP), settings.leftDockAction)
+        assertEquals(DockAction.OpenTool(LauncherTool.NAV_MAP), settings.rightDockAction)
     }
 
     @Test
@@ -164,7 +164,7 @@ class SettingsStoreTest {
         settingsStore.saveWebBookmarks(listOf(WebBookmark("u1", "Docs", "https://example.com")))
 
         val updated = settingsStore.settings.first()
-        assertEquals(11, updated.categories.size)
+        assertEquals(7, updated.categories.size)
         assertEquals(custom, updated.categories.last())
         assertEquals(setOf("custom_lab", "system"), updated.appCategoryOverrides["com.termux"])
         assertEquals("Dijkstra weights", updated.scratchpadText)
@@ -202,7 +202,7 @@ class SettingsStoreTest {
         val loaded = legacyStore.settings.first()
         assertTrue(loaded.categories.any { it.id == DefaultCategories.ALL_APPS_ID })
         assertTrue(CategoryModule.CATEGORY_APPS in loaded.categories.first { it.id == DefaultCategories.COMMS_ID }.modules)
-        assertTrue(CategoryModule.NAV_PREVIEW in loaded.categories.first { it.id == DefaultCategories.NAV_ID }.modules)
+        assertEquals(DefaultCategories.defaults().map { it.id }, loaded.categories.map { it.id })
         assertEquals(setOf("com.hidden.app"), loaded.hiddenPackages)
         assertEquals(setOf("files", "system"), loaded.appCategoryOverrides["com.termux"])
     }

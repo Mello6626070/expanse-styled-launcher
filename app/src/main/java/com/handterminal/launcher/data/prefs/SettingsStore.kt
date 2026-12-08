@@ -218,7 +218,7 @@ class SettingsStore(
     private fun fromStoredDockAction(dto: StoredDockAction, fallback: DockAction): DockAction = when (dto.kind) {
         "screen" -> when (dto.screen) {
             "HOME" -> DockAction.OpenCategory(DefaultCategories.HOME_ID)
-            "NAV", "MAP", "WEATHER" -> DockAction.OpenCategory(DefaultCategories.NAV_ID)
+            "NAV", "MAP", "WEATHER" -> DockAction.OpenTool(LauncherTool.NAV_MAP)
             "DRAWER" -> DockAction.OpenTool(LauncherTool.ALL_APPS)
             "NOTIFICATIONS" -> DockAction.OpenTool(LauncherTool.NOTIFICATIONS)
             "CONTROLS" -> DockAction.OpenTool(LauncherTool.CONTROLS)

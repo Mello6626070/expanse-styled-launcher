@@ -6,6 +6,7 @@ import com.handterminal.launcher.domain.model.DefaultCategories
 import com.handterminal.launcher.domain.model.DeviceStatus
 import com.handterminal.launcher.domain.model.FocusZone
 import com.handterminal.launcher.domain.model.LauncherTool
+import com.handterminal.launcher.domain.model.ScreenView
 import com.handterminal.launcher.domain.model.LauncherUiState
 import com.handterminal.launcher.domain.model.MediaState
 import com.handterminal.launcher.domain.model.NotificationFilter
@@ -278,15 +279,15 @@ class ThumbstickReducerTest {
 
         val (volLeftAtZero, _) = ThumbstickReducer.reduce(volDown, ThumbstickEvent.Move(ThumbstickDirection.LEFT))
         assertEquals(FocusZone.RAIL, volLeftAtZero.focusZone)
-        assertEquals(8, volLeftAtZero.railFocusIdx)
+        assertEquals(4, volLeftAtZero.railFocusIdx)
         assertTrue(volLeftAtZero.sidebarsOpen)
 
-        // Left from rows 2..7 returns immediately to RAIL (railFocusIdx = 8 for SYSTEM_ID)
+        // Left from rows 2..7 returns immediately to RAIL (railFocusIdx = 4 for SYSTEM_ID)
         for (row in 2..7) {
             val rowState = state.copy(controlsFocusIdx = row, focusZone = FocusZone.CONTENT, sidebarsOpen = false)
             val (returned, _) = ThumbstickReducer.reduce(rowState, ThumbstickEvent.Move(ThumbstickDirection.LEFT))
             assertEquals("Row $row should return to RAIL", FocusZone.RAIL, returned.focusZone)
-            assertEquals(8, returned.railFocusIdx)
+            assertEquals(4, returned.railFocusIdx)
             assertTrue(returned.sidebarsOpen)
         }
 
@@ -388,13 +389,27 @@ class ThumbstickReducerTest {
 
         val (backRail, _) = ThumbstickReducer.reduce(drawerClosedState, ThumbstickEvent.Move(ThumbstickDirection.LEFT))
         assertEquals(FocusZone.RAIL, backRail.focusZone)
-        assertEquals(6, backRail.railFocusIdx)
+        assertEquals(0, backRail.railFocusIdx)
         assertTrue(backRail.sidebarsOpen)
 
         // Back closes drawer before exiting CONTENT
         val (backClosedDrawer, _) = ThumbstickReducer.reduce(drawerOpenState, ThumbstickEvent.Back)
         assertFalse(backClosedDrawer.weatherDrawerOpen)
         assertEquals(FocusZone.CONTENT, backClosedDrawer.focusZone)
+    }
+
+    @Test
+    fun legacyNavScreenAndWeatherDrawerOpenNavMapWithoutNavCategory() {
+        val start = LauncherUiState(activeCategoryId = DefaultCategories.HOME_ID)
+        val (navState, navFx) = ThumbstickReducer.reduce(start, ThumbstickEvent.SelectScreen(ScreenView.NAV))
+        assertEquals(LauncherTool.NAV_MAP, navState.activeToolOverlay)
+        assertEquals(DefaultCategories.HOME_ID, navState.activeCategoryId)
+        assertTrue(navFx.contains(ThumbstickEffect.OpenTool(LauncherTool.NAV_MAP)))
+
+        val (weatherState, _) = ThumbstickReducer.reduce(start, ThumbstickEvent.OpenTool(LauncherTool.WEATHER_DRAWER))
+        assertEquals(LauncherTool.NAV_MAP, weatherState.activeToolOverlay)
+        assertTrue(weatherState.weatherDrawerOpen)
+        assertEquals(DefaultCategories.HOME_ID, weatherState.activeCategoryId)
     }
 
     @Test

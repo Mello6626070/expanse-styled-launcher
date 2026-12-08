@@ -65,7 +65,11 @@ object ThumbstickReducer {
         screen: ScreenView,
     ): Pair<LauncherUiState, List<ThumbstickEffect>> = when (screen) {
         ScreenView.HOME -> selectCategory(state, DefaultCategories.HOME_ID)
-        ScreenView.NAV -> selectCategory(state, DefaultCategories.NAV_ID)
+        ScreenView.NAV -> if (state.settings.categories.any { it.id == DefaultCategories.NAV_ID }) {
+            selectCategory(state, DefaultCategories.NAV_ID)
+        } else {
+            openTool(state, LauncherTool.NAV_MAP)
+        }
         ScreenView.DRAWER -> openTool(state, LauncherTool.ALL_APPS)
         ScreenView.NOTIFICATIONS -> openTool(state, LauncherTool.NOTIFICATIONS)
         ScreenView.CONTROLS -> openTool(state, LauncherTool.CONTROLS)
@@ -100,15 +104,22 @@ object ThumbstickReducer {
         if (tool == LauncherTool.WEATHER_DRAWER) {
             val isNavMapOpen = state.activeToolOverlay == LauncherTool.NAV_MAP
             val toggled = if (isNavMapOpen) !state.weatherDrawerOpen else true
+            val hasNavCategory = state.settings.categories.any { it.id == DefaultCategories.NAV_ID }
+            val nextCategoryId = if (hasNavCategory) DefaultCategories.NAV_ID else state.activeCategoryId
+            val effects = buildList {
+                if (hasNavCategory) {
+                    add(ThumbstickEffect.CategoryChanged(DefaultCategories.NAV_ID))
+                } else if (toggled) {
+                    add(ThumbstickEffect.OpenTool(LauncherTool.NAV_MAP))
+                }
+                add(ThumbstickEffect.HapticDetent)
+            }
             return state.copy(
-                activeCategoryId = DefaultCategories.NAV_ID,
+                activeCategoryId = nextCategoryId,
                 activeToolOverlay = if (toggled) LauncherTool.NAV_MAP else null,
                 weatherDrawerOpen = toggled,
                 focusZone = FocusZone.CONTENT,
-            ) to listOf(
-                ThumbstickEffect.CategoryChanged(DefaultCategories.NAV_ID),
-                ThumbstickEffect.HapticDetent,
-            )
+            ) to effects
         }
         return state.copy(
             activeToolOverlay = tool,
