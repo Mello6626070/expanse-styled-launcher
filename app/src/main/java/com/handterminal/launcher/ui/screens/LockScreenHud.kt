@@ -568,9 +568,9 @@ private fun LockScreenArcDock(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = 22.dp, bottom = 64.dp)
-                .height(84.dp),
-            contentAlignment = Alignment.Center,
+                .height(170.dp)
+                .padding(bottom = 16.dp),
+            contentAlignment = Alignment.BottomCenter,
         ) {
             BasicText(
                 text = if (isDreamMode) "SWIPE UP TO WAKE" else "SWIPE UP TO UNLOCK",
