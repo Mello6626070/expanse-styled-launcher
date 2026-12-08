@@ -3,16 +3,21 @@ package com.handterminal.launcher.ui.screens
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.down
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.moveBy
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.test.up
 import androidx.compose.ui.unit.dp
 import com.handterminal.launcher.domain.model.DeviceStatus
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -149,16 +154,22 @@ class LockScreenHudTest {
         }
 
         val hud = composeRule.onNodeWithTag("lock_screen_hud")
+        val clockNode = composeRule.onNodeWithText("12:00")
+        val baselineTop = clockNode.fetchSemanticsNode().boundsInRoot.top
+
         hud.performTouchInput {
-            swipeUp(
-                startY = centerY,
-                endY = centerY - 120.dp.toPx(),
-                durationMillis = 150,
-            )
+            down(center)
+            moveBy(Offset(0f, -120.dp.toPx()))
         }
+        composeRule.waitForIdle()
         assertEquals(1, unlockCount)
+        assertTrue(clockNode.fetchSemanticsNode().boundsInRoot.top < baselineTop)
 
         resetNonce++
+        composeRule.waitForIdle()
+        assertEquals(baselineTop, clockNode.fetchSemanticsNode().boundsInRoot.top, 0.5f)
+
+        hud.performTouchInput { up() }
         composeRule.waitForIdle()
 
         hud.performTouchInput {
@@ -169,5 +180,42 @@ class LockScreenHudTest {
             )
         }
         assertEquals(2, unlockCount)
+    }
+
+    @Test
+    fun interruptedSnapBackDoesNotLowerThreshold() {
+        composeRule.mainClock.autoAdvance = false
+        var unlockCount = 0
+        composeRule.setContent {
+            LockScreenHud(
+                deviceStatus = DeviceStatus(batteryPercent = 80),
+                clockText = "12:00",
+                dateText = "TUE 01 DEC 2026",
+                unreadCount = 0,
+                isDreamMode = false,
+                onUnlock = { unlockCount++ },
+            )
+        }
+        composeRule.mainClock.advanceTimeByFrame()
+
+        val hud = composeRule.onNodeWithTag("lock_screen_hud")
+
+        // Start a short upward swipe (< 72.dp) and release to trigger 180ms snap-back.
+        hud.performTouchInput {
+            down(center)
+            moveBy(Offset(0f, -60.dp.toPx()))
+            up()
+        }
+        composeRule.mainClock.advanceTimeBy(30L)
+        assertEquals(0, unlockCount)
+
+        // Immediately start another short upward swipe (< 72.dp) mid-snap-back; must not unlock.
+        hud.performTouchInput {
+            down(center)
+            moveBy(Offset(0f, -60.dp.toPx()))
+            up()
+        }
+        composeRule.mainClock.advanceTimeByFrame()
+        assertEquals(0, unlockCount)
     }
 }

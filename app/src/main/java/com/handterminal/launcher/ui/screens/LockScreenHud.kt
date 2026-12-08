@@ -125,11 +125,13 @@ fun LockScreenHud(
         val view = LocalView.current
         val scope = rememberCoroutineScope()
         val dragOffsetPx = remember { Animatable(0f) }
+        val gestureDragPx = remember { mutableFloatStateOf(0f) }
         val swipeThresholdPx = with(density) { UNLOCK_SWIPE_THRESHOLD_DP.dp.toPx() }
         val maxDragPx = with(density) { 160.dp.toPx() }
 
         LaunchedEffect(unlockResetNonce) {
             if (unlockResetNonce > 0) {
+                gestureDragPx.floatValue = 0f
                 dragOffsetPx.snapTo(0f)
             }
         }
@@ -142,9 +144,14 @@ fun LockScreenHud(
                 .pointerInput(onUnlock, swipeThresholdPx, maxDragPx) {
                     var triggered = false
                     detectVerticalDragGestures(
-                        onDragStart = { triggered = false },
+                        onDragStart = {
+                            triggered = false
+                            gestureDragPx.floatValue = 0f
+                            scope.launch { dragOffsetPx.snapTo(0f) }
+                        },
                         onVerticalDrag = { _, dragAmount ->
-                            val nextOffset = (dragOffsetPx.value + dragAmount).coerceIn(-maxDragPx, 0f)
+                            val nextOffset = (gestureDragPx.floatValue + dragAmount).coerceIn(-maxDragPx, 0f)
+                            gestureDragPx.floatValue = nextOffset
                             scope.launch { dragOffsetPx.snapTo(nextOffset) }
                             if (!triggered && -nextOffset >= swipeThresholdPx) {
                                 triggered = true
@@ -153,6 +160,7 @@ fun LockScreenHud(
                             }
                         },
                         onDragEnd = {
+                            gestureDragPx.floatValue = 0f
                             scope.launch {
                                 dragOffsetPx.animateTo(
                                     targetValue = 0f,
@@ -161,6 +169,7 @@ fun LockScreenHud(
                             }
                         },
                         onDragCancel = {
+                            gestureDragPx.floatValue = 0f
                             scope.launch {
                                 dragOffsetPx.animateTo(
                                     targetValue = 0f,
