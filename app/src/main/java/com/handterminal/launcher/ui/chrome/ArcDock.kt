@@ -235,64 +235,6 @@ fun ArcDock(
                         color = if (sidebarsOpen) palette.accent else palette.inactiveRing,
                         style = Stroke(width = 1.4.dp.toPx()),
                     )
-
-                    val cx = size.width * 0.5f
-                    val cy = size.height * 0.5f
-                    val edgeOffset = size.width * 0.5f - 8.dp.toPx()
-                    val arm = 3.2.dp.toPx()
-                    val chevronStroke = Stroke(width = 1.25.dp.toPx(), cap = StrokeCap.Round)
-                    val chevronColor = palette.secondaryText.copy(alpha = 0.72f)
-
-                    drawPath(
-                        path = Path().apply {
-                            moveTo(cx - arm, cy - edgeOffset + arm * 0.6f)
-                            lineTo(cx, cy - edgeOffset - arm * 0.4f)
-                            lineTo(cx + arm, cy - edgeOffset + arm * 0.6f)
-                        },
-                        color = chevronColor,
-                        style = chevronStroke,
-                    )
-                    drawPath(
-                        path = Path().apply {
-                            moveTo(cx - arm, cy + edgeOffset - arm * 0.6f)
-                            lineTo(cx, cy + edgeOffset + arm * 0.4f)
-                            lineTo(cx + arm, cy + edgeOffset - arm * 0.6f)
-                        },
-                        color = chevronColor,
-                        style = chevronStroke,
-                    )
-                    drawPath(
-                        path = Path().apply {
-                            moveTo(cx - edgeOffset + arm * 0.6f, cy - arm)
-                            lineTo(cx - edgeOffset - arm * 0.4f, cy)
-                            lineTo(cx - edgeOffset + arm * 0.6f, cy + arm)
-                        },
-                        color = chevronColor,
-                        style = chevronStroke,
-                    )
-                    drawPath(
-                        path = Path().apply {
-                            moveTo(cx + edgeOffset - arm * 0.6f, cy - arm)
-                            lineTo(cx + edgeOffset + arm * 0.4f, cy)
-                            lineTo(cx + edgeOffset - arm * 0.6f, cy + arm)
-                        },
-                        color = chevronColor,
-                        style = chevronStroke,
-                    )
-                }
-
-                Canvas(modifier = Modifier.size(32.dp)) {
-                    drawCircle(
-                        color = if (sidebarsOpen) palette.accent.copy(alpha = 0.28f) else palette.hairlineBorder,
-                    )
-                    drawCircle(
-                        color = if (sidebarsOpen) palette.accent else palette.primaryText.copy(alpha = 0.7f),
-                        style = Stroke(width = 1.35.dp.toPx()),
-                    )
-                    drawCircle(
-                        color = if (sidebarsOpen) palette.highlight else palette.accent,
-                        radius = 2.6.dp.toPx(),
-                    )
                 }
             }
         }
